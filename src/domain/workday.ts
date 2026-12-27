@@ -53,3 +53,14 @@ export function shiftMonth(month: MonthKey, by: number): MonthKey {
   const d = new Date(year, index - 1 + by, 1)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
 }
+
+export function shiftDay(day: DayKey, by: number): DayKey {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + by)
+  return date.toISOString().slice(0, 10)
+}
+
+/** Position of a day in its week: 0 on Monday, 6 on Sunday. */
+export function weekdayOf(day: DayKey): number {
+  return (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7
+}

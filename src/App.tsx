@@ -1,5 +1,6 @@
 import { ClockPage } from './clock/ClockPage'
 import { HistoryPage } from './history/HistoryPage'
+import { SchedulePage } from './schedule/SchedulePage'
 import { SettingsPage } from './settings/SettingsPage'
 import { type Page, usePage } from './ui/usePage'
 
@@ -11,19 +12,21 @@ const TABS: { page: Page; label: string }[] = [
 
 export function App() {
   const page = usePage()
+  const tab = page === 'schedule' ? 'settings' : page
   return (
     <>
       {page === 'clock' && <ClockPage />}
       {page === 'history' && <HistoryPage />}
       {page === 'settings' && <SettingsPage />}
+      {page === 'schedule' && <SchedulePage />}
       <nav className="tabs" aria-label="Pages">
-        {TABS.map((tab) => (
+        {TABS.map(({ page: target, label }) => (
           <a
-            key={tab.page}
-            href={`#${tab.page}`}
-            aria-current={tab.page === page ? 'page' : undefined}
+            key={target}
+            href={`#${target}`}
+            aria-current={target === tab ? 'page' : undefined}
           >
-            {tab.label}
+            {label}
           </a>
         ))}
       </nav>

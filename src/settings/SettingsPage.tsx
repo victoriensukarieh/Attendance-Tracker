@@ -1,12 +1,22 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { type ChangeEvent, useState } from 'react'
 import { allEntries } from '../data/entries'
-import { BackupError, type BackupProblem, parseBackup, toBackup, toCsv } from '../domain/backup'
-import type { ClockEntry } from '../domain/clock'
-import { toDateValue } from '../domain/workday'
+import { savedSchedules } from '../data/schedules'
+import {
+  type Backup,
+  BackupError,
+  type BackupProblem,
+  parseBackup,
+  toBackup,
+  toCsv,
+} from '../domain/backup'
+import { FIRST_SCHEDULE, scheduleOn } from '../domain/schedule'
+import { toDateValue, workdayOf } from '../domain/workday'
+import { nameOf } from '../schedule/describe'
 import { formatRange, plural, STORAGE_ERROR } from '../ui/format'
 import { saveFile } from '../ui/saveFile'
-import { ImportDialog } from './ImportDialog'
+import { useNow } from '../ui/useNow'
+import { describeImport, ImportDialog } from './ImportDialog'
 import { PasteDialog } from './PasteDialog'
 
 const PROBLEM: Record<BackupProblem, string> = {
@@ -28,12 +38,20 @@ interface Message {
 
 export function SettingsPage() {
   // Loaded ahead of the tap, because iOS opens the share menu only right after one.
-  const entries = useLiveQuery(() => allEntries().catch(() => null), [])
-  const [backup, setBackup] = useState<ClockEntry[] | null>(null)
+  const saved = useLiveQuery(
+    () =>
+      Promise.all([allEntries(), savedSchedules()])
+        .then(([clocks, schedules]): Backup => ({ clocks, schedules }))
+        .catch(() => null),
+    [],
+  )
+  const today = workdayOf(useNow())
+  const [backup, setBackup] = useState<Backup | null>(null)
   const [pasting, setPasting] = useState(false)
   const [exported, setExported] = useState<Message | null>(null)
   const [imported, setImported] = useState<Message | null>(null)
-  const empty = !entries?.length
+  const noClocks = !saved?.clocks.length
+  const empty = noClocks && !saved?.schedules.length
 
   const save = async (kind: 'json' | 'csv') => {
     const now = Date.now()
@@ -42,8 +60,8 @@ export function SettingsPage() {
     try {
       const result =
         kind === 'json'
-          ? await saveFile(name, 'application/json', toBackup(entries!, now))
-          : await saveFile(name, 'text/csv', toCsv(entries!))
+          ? await saveFile(name, 'application/json', toBackup(saved!, now))
+          : await saveFile(name, 'text/csv', toCsv(saved!.clocks))
       if (result === 'shared') setExported({ text: `${name} was handed over. Check that it’s where you saved it.` })
       if (result === 'downloaded') setExported({ text: `${name} was sent to your downloads.` })
     } catch {
@@ -54,7 +72,7 @@ export function SettingsPage() {
   const copy = async () => {
     setExported(null)
     try {
-      await navigator.clipboard.writeText(toBackup(entries!, Date.now()))
+      await navigator.clipboard.writeText(toBackup(saved!, Date.now()))
       setExported({ text: 'Copied. Paste it into Import, or into a note to keep it.' })
     } catch {
       setExported({ text: 'The backup couldn’t be copied. Export it as a file instead.', isError: true })
@@ -98,20 +116,29 @@ export function SettingsPage() {
     <main className="settings-page">
       <h1>Settings</h1>
 
+      <a className="panel panel-link" href="#schedule">
+        <h2>Work schedule</h2>
+        <p>{saved && nameOf(scheduleOn([FIRST_SCHEDULE, ...saved.schedules], today))}</p>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 5l7 7-7 7" />
+        </svg>
+      </a>
+
       <section className="panel" aria-labelledby="export-title">
         <h2 id="export-title">Export</h2>
         <p>
-          {entries === null
+          {saved === null
             ? STORAGE_ERROR
-            : entries &&
-              (empty
+            : saved &&
+              (noClocks
                 ? 'No clocks saved in this app yet.'
-                : `${plural(entries.length, 'clock')} saved in this app, ${formatRange(entries)}.`)}
+                : `${plural(saved.clocks.length, 'clock')} saved in this app, ${formatRange(saved.clocks)}.`)}
+          {!!saved?.schedules.length && ' The backup includes your schedules.'}
         </p>
         <button type="button" className="primary" disabled={empty} onClick={() => save('json')}>
           Export backup (JSON)
         </button>
-        <button type="button" disabled={empty} onClick={() => save('csv')}>
+        <button type="button" disabled={noClocks} onClick={() => save('csv')}>
           Export for Excel (CSV)
         </button>
         <button type="button" className="quiet" disabled={empty} onClick={copy}>
@@ -122,7 +149,7 @@ export function SettingsPage() {
 
       <section className="panel" aria-labelledby="import-title">
         <h2 id="import-title">Import</h2>
-        <p>Adds the clocks from a JSON backup. Nothing already in the app is changed or deleted.</p>
+        <p>Adds the clocks and schedules from a JSON backup. Nothing already in the app is changed or deleted.</p>
         {line(imported)}
         <label className="file-button">
           Choose a backup file
@@ -145,7 +172,7 @@ export function SettingsPage() {
         <ImportDialog
           backup={backup}
           onImported={(added) =>
-            setImported({ text: `${plural(added, 'clock')} imported. You can see them in History.` })
+            setImported({ text: `${describeImport(added)} imported.` })
           }
           onClose={() => setBackup(null)}
         />

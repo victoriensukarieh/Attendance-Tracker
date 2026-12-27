@@ -37,12 +37,18 @@ const rangeFormat = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
 })
 
+export function formatFullDay(day: DayKey): string {
+  return rangeFormat.format(new Date(`${day}T12:00`))
+}
+
+export function formatDayRange(from: DayKey, to: DayKey): string {
+  return from === to ? formatFullDay(from) : `${formatFullDay(from)} to ${formatFullDay(to)}`
+}
+
 /** The days a non-empty list of clocks spans, such as "1 Dec 2026 to 4 Dec 2026". */
 export function formatRange(entries: ClockEntry[]): string {
   const days = entries.map((e) => e.day).sort()
-  const first = rangeFormat.format(new Date(`${days[0]!}T12:00`))
-  const last = rangeFormat.format(new Date(`${days.at(-1)!}T12:00`))
-  return first === last ? first : `${first} to ${last}`
+  return formatDayRange(days[0]!, days.at(-1)!)
 }
 
 export function plural(count: number, noun: string): string {
