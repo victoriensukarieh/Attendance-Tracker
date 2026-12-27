@@ -3,3 +3,16 @@
 A personal app for logging work hours from a phone: slide to clock in, slide to clock out.
 
 It is a web app that installs on the Home Screen (iPhone or Android), opens full screen and works offline. Clock times are stored only on the device that recorded them.
+
+## Development
+
+Requires Node 22.12 or later.
+
+```sh
+npm install
+npm run dev      # start the app locally
+npm test         # run the tests
+npm run build    # type-check and build into dist/
+```
+
+Every pull request is tested and built. Merging to `main` publishes the app to GitHub Pages.
