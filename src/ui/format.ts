@@ -1,4 +1,4 @@
-import type { ClockAction } from '../domain/clock'
+import type { ClockAction, ClockEntry } from '../domain/clock'
 import type { DayKey, MonthKey } from '../domain/workday'
 
 export const ACTION_LABEL: Record<ClockAction, string> = {
@@ -29,6 +29,24 @@ const shortDayFormat = new Intl.DateTimeFormat('en-GB', {
 
 export function formatShortDay(day: DayKey): string {
   return shortDayFormat.format(new Date(`${day}T12:00`))
+}
+
+const rangeFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+/** The days a non-empty list of clocks spans, such as "1 Dec 2026 to 4 Dec 2026". */
+export function formatRange(entries: ClockEntry[]): string {
+  const days = entries.map((e) => e.day).sort()
+  const first = rangeFormat.format(new Date(`${days[0]!}T12:00`))
+  const last = rangeFormat.format(new Date(`${days.at(-1)!}T12:00`))
+  return first === last ? first : `${first} to ${last}`
+}
+
+export function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
 }
 
 const monthFormat = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })

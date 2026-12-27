@@ -1,0 +1,155 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { type ChangeEvent, useState } from 'react'
+import { allEntries } from '../data/entries'
+import { BackupError, type BackupProblem, parseBackup, toBackup, toCsv } from '../domain/backup'
+import type { ClockEntry } from '../domain/clock'
+import { toDateValue } from '../domain/workday'
+import { formatRange, plural, STORAGE_ERROR } from '../ui/format'
+import { saveFile } from '../ui/saveFile'
+import { ImportDialog } from './ImportDialog'
+import { PasteDialog } from './PasteDialog'
+
+const PROBLEM: Record<BackupProblem, string> = {
+  'not-a-backup':
+    'That isn’t a backup from this app. Choose the file ending in .json. The .csv file can’t be imported.',
+  damaged: 'This backup is incomplete or damaged, so nothing was imported. Export it again.',
+  'newer-app':
+    'This backup comes from a newer version of the app. Close the app, open it again and retry.',
+}
+
+function describe(cause: unknown): string {
+  return cause instanceof BackupError ? PROBLEM[cause.problem] : 'The file couldn’t be read. Try again.'
+}
+
+interface Message {
+  text: string
+  isError?: boolean
+}
+
+export function SettingsPage() {
+  // Loaded ahead of the tap, because iOS opens the share menu only right after one.
+  const entries = useLiveQuery(() => allEntries().catch(() => null), [])
+  const [backup, setBackup] = useState<ClockEntry[] | null>(null)
+  const [pasting, setPasting] = useState(false)
+  const [exported, setExported] = useState<Message | null>(null)
+  const [imported, setImported] = useState<Message | null>(null)
+  const empty = !entries?.length
+
+  const save = async (kind: 'json' | 'csv') => {
+    const now = Date.now()
+    const name = `attendance-${toDateValue(now)}.${kind}`
+    setExported(null)
+    try {
+      const result =
+        kind === 'json'
+          ? await saveFile(name, 'application/json', toBackup(entries!, now))
+          : await saveFile(name, 'text/csv', toCsv(entries!))
+      if (result === 'shared') setExported({ text: `${name} was handed over. Check that it’s where you saved it.` })
+      if (result === 'downloaded') setExported({ text: `${name} was sent to your downloads.` })
+    } catch {
+      setExported({ text: 'The file couldn’t be created. Copy the backup as text instead.', isError: true })
+    }
+  }
+
+  const copy = async () => {
+    setExported(null)
+    try {
+      await navigator.clipboard.writeText(toBackup(entries!, Date.now()))
+      setExported({ text: 'Copied. Paste it into Import, or into a note to keep it.' })
+    } catch {
+      setExported({ text: 'The backup couldn’t be copied. Export it as a file instead.', isError: true })
+    }
+  }
+
+  const choose = async (e: ChangeEvent<HTMLInputElement>) => {
+    const input = e.target
+    const file = input.files?.[0]
+    if (!file) return
+    setImported(null)
+    try {
+      setBackup(parseBackup(await file.text()))
+    } catch (cause) {
+      setImported({ text: describe(cause), isError: true })
+    }
+    // So that choosing the same file again is noticed.
+    input.value = ''
+  }
+
+  const paste = (text: string): string | null => {
+    try {
+      setBackup(parseBackup(text))
+      setPasting(false)
+      return null
+    } catch (cause) {
+      if (cause instanceof BackupError && cause.problem === 'not-a-backup') {
+        return 'That isn’t a backup from this app. Use “Copy backup as text” and paste all of it.'
+      }
+      return describe(cause)
+    }
+  }
+
+  const line = (message: Message | null) => (
+    <p role="status" className={message?.isError ? 'panel-error' : undefined}>
+      {message?.text}
+    </p>
+  )
+
+  return (
+    <main className="settings-page">
+      <h1>Settings</h1>
+
+      <section className="panel" aria-labelledby="export-title">
+        <h2 id="export-title">Export</h2>
+        <p>
+          {entries === null
+            ? STORAGE_ERROR
+            : entries &&
+              (empty
+                ? 'No clocks saved in this app yet.'
+                : `${plural(entries.length, 'clock')} saved in this app, ${formatRange(entries)}.`)}
+        </p>
+        <button type="button" className="primary" disabled={empty} onClick={() => save('json')}>
+          Export backup (JSON)
+        </button>
+        <button type="button" disabled={empty} onClick={() => save('csv')}>
+          Export for Excel (CSV)
+        </button>
+        <button type="button" className="quiet" disabled={empty} onClick={copy}>
+          Copy backup as text
+        </button>
+        {line(exported)}
+      </section>
+
+      <section className="panel" aria-labelledby="import-title">
+        <h2 id="import-title">Import</h2>
+        <p>Adds the clocks from a JSON backup. Nothing already in the app is changed or deleted.</p>
+        {line(imported)}
+        <label className="file-button">
+          Choose a backup file
+          <input type="file" accept=".json,application/json,.txt,text/plain" onChange={choose} />
+        </label>
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => {
+            setImported(null)
+            setPasting(true)
+          }}
+        >
+          Paste a copied backup
+        </button>
+      </section>
+
+      {pasting && <PasteDialog onSubmit={paste} onClose={() => setPasting(false)} />}
+      {backup && (
+        <ImportDialog
+          backup={backup}
+          onImported={(added) =>
+            setImported({ text: `${plural(added, 'clock')} imported. You can see them in History.` })
+          }
+          onClose={() => setBackup(null)}
+        />
+      )}
+    </main>
+  )
+}
