@@ -20,6 +20,17 @@ export function formatDay(day: DayKey): string {
   return formatDate(new Date(`${day}T12:00`).getTime())
 }
 
+const shortDayFormat = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+export function formatShortDay(day: DayKey): string {
+  return shortDayFormat.format(new Date(`${day}T12:00`))
+}
+
 const monthFormat = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 
 export function formatMonth(month: MonthKey): string {

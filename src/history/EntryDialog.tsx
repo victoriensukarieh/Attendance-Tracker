@@ -5,6 +5,7 @@ import { checkEdit, type ClockEntry, toPairs, withTime } from '../domain/clock'
 import { DAY_START_HOUR, type DayKey, timeOnWorkday, toTimeValue } from '../domain/workday'
 import { formatDate, formatDay } from '../ui/format'
 import { ModalDialog } from '../ui/ModalDialog'
+import { PickerField } from '../ui/PickerField'
 
 export interface EntryEdit {
   day: DayKey
@@ -119,32 +120,28 @@ export function EntryDialog({ edit, today, onSaved, onClose }: Props) {
         {entry ? (
           <p>{formatDay(day)}</p>
         ) : (
-          <label>
-            <span>Date</span>
-            <input
-              type="date"
-              value={day}
-              max={today}
-              onChange={(e) => {
-                setDay(e.target.value)
-                setError(null)
-              }}
-            />
-          </label>
-        )}
-        <label>
-          <span>Time</span>
-          <input
-            type="time"
-            value={time}
-            aria-invalid={error !== null}
-            aria-describedby="entry-error"
-            onChange={(e) => {
-              setTime(e.target.value)
+          <PickerField
+            type="date"
+            label="Date"
+            value={day}
+            max={today}
+            onChange={(value) => {
+              setDay(value)
               setError(null)
             }}
           />
-        </label>
+        )}
+        <PickerField
+          type="time"
+          label="Time"
+          value={time}
+          invalid={error !== null}
+          errorId="entry-error"
+          onChange={(value) => {
+            setTime(value)
+            setError(null)
+          }}
+        />
         {at !== null && new Date(at).getHours() < DAY_START_HOUR && (
           <p className="outcome">
             Before 04:00 counts as the end of the day before, so this is the early morning of{' '}
