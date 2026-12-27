@@ -4,6 +4,7 @@ import { checkTime, type ClockAction, type ClockEntry } from '../domain/clock'
 import { type DayKey, floorToMinute, timeOnWorkday, toTimeValue } from '../domain/workday'
 import { ACTION_LABEL, formatDate } from '../ui/format'
 import { ModalDialog } from '../ui/ModalDialog'
+import { PickerField } from '../ui/PickerField'
 
 export interface PendingClock {
   action: ClockAction
@@ -57,19 +58,17 @@ export function ConfirmDialog({ pending, onClose }: Props) {
     <ModalDialog title={ACTION_LABEL[action]} onClose={onClose}>
       <form onSubmit={submit} noValidate>
         <p>{formatDate(pending.at)}</p>
-        <label>
-          <span>Adjust the time if you need to</span>
-          <input
-            type="time"
-            value={time}
-            aria-invalid={error !== null}
-            aria-describedby="confirm-error"
-            onChange={(e) => {
-              setTime(e.target.value)
-              setError(null)
-            }}
-          />
-        </label>
+        <PickerField
+          type="time"
+          label="Adjust the time if you need to"
+          value={time}
+          invalid={error !== null}
+          errorId="confirm-error"
+          onChange={(value) => {
+            setTime(value)
+            setError(null)
+          }}
+        />
         <p id="confirm-error" className="modal-error" role="alert">
           {error}
         </p>
