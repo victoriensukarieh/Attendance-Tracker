@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { floorToMinute, timeOnWorkday, toTimeValue, workdayOf } from './workday'
+import { floorToMinute, shiftMonth, timeOnWorkday, toTimeValue, workdayOf } from './workday'
 
 const local = (y: number, m: number, d: number, h: number, min = 0, s = 0) =>
   new Date(y, m - 1, d, h, min, s).getTime()
@@ -44,4 +44,9 @@ describe('timeOnWorkday', () => {
 
 it('floorToMinute drops the seconds', () => {
   expect(floorToMinute(local(2026, 3, 10, 8, 0, 59))).toBe(local(2026, 3, 10, 8))
+})
+
+it('shiftMonth crosses years', () => {
+  expect(shiftMonth('2026-12', 1)).toBe('2027-01')
+  expect(shiftMonth('2026-01', -1)).toBe('2025-12')
 })

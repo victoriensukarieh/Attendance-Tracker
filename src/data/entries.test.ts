@@ -1,8 +1,16 @@
 import 'fake-indexeddb/auto'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { nextAction } from '../domain/clock'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextAction, toPairs } from '../domain/clock'
 import { db } from './db'
-import { addClock, ClockConflict, entriesOn } from './entries'
+import {
+  addClock,
+  addMissingClock,
+  ClockConflict,
+  deleteClock,
+  entriesInMonth,
+  entriesOn,
+  moveClock,
+} from './entries'
 
 const at = (d: number, h: number, min = 0, s = 0) => new Date(2026, 2, d, h, min, s).getTime()
 
@@ -64,4 +72,50 @@ it('saves only one entry when the same slide is submitted twice at once', async 
   vi.setSystemTime(at(10, 8))
   const results = await Promise.allSettled([addClock('in', at(10, 8)), addClock('in', at(10, 8))])
   expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+})
+
+/** A day's pairs as hours, such as [[8, 11], [12, undefined]]. */
+async function hours(day: string) {
+  const hour = (ms?: number) => (ms === undefined ? undefined : new Date(ms).getHours())
+  return toPairs(await entriesOn(day)).map((p) => [hour(p.in.at), hour(p.out?.at)])
+}
+
+describe('correcting the history', () => {
+  beforeEach(async () => {
+    for (const [action, h] of [['in', 8], ['out', 12], ['in', 16]] as const) {
+      await clock(action, at(10, h))
+    }
+    vi.setSystemTime(at(12, 9))
+  })
+
+  it('pairs the day again after adding a missing clock', async () => {
+    expect(await hours('2026-03-10')).toEqual([[8, 12], [16, undefined]])
+    await addMissingClock(at(10, 13))
+    expect(await hours('2026-03-10')).toEqual([[8, 12], [13, 16]])
+  })
+
+  it('pairs the day again after moving or deleting a clock', async () => {
+    const [first] = await entriesOn('2026-03-10')
+    await moveClock(first!.id, at(10, 14))
+    expect(await hours('2026-03-10')).toEqual([[12, 14], [16, undefined]])
+    await deleteClock(first!.id)
+    expect(await hours('2026-03-10')).toEqual([[12, 16]])
+  })
+
+  it('refuses a future time, a time already taken and a deleted clock', async () => {
+    const [first] = await entriesOn('2026-03-10')
+    await expect(addMissingClock(at(12, 10))).rejects.toBeInstanceOf(ClockConflict)
+    await expect(addMissingClock(at(10, 12))).rejects.toBeInstanceOf(ClockConflict)
+    await expect(moveClock(first!.id, at(10, 12))).rejects.toBeInstanceOf(ClockConflict)
+    await deleteClock(first!.id)
+    await expect(moveClock(first!.id, at(10, 9))).rejects.toBeInstanceOf(ClockConflict)
+    expect(await hours('2026-03-10')).toEqual([[12, 16]])
+  })
+
+  it('lists a month by work day', async () => {
+    await addMissingClock(at(1, 2)) // Early on 1 March still belongs to February.
+    await addMissingClock(at(11, 8))
+    expect([...(await entriesInMonth('2026-03')).keys()]).toEqual(['2026-03-10', '2026-03-11'])
+    expect([...(await entriesInMonth('2026-02')).keys()]).toEqual(['2026-02-28'])
+  })
 })

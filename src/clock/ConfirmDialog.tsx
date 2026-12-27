@@ -1,8 +1,9 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { addClock, ClockConflict } from '../data/entries'
 import { checkTime, type ClockAction, type ClockEntry } from '../domain/clock'
 import { type DayKey, floorToMinute, timeOnWorkday, toTimeValue } from '../domain/workday'
-import { ACTION_LABEL, formatDate } from './format'
+import { ACTION_LABEL, formatDate } from '../ui/format'
+import { ModalDialog } from '../ui/ModalDialog'
 
 export interface PendingClock {
   action: ClockAction
@@ -19,17 +20,9 @@ interface Props {
 
 export function ConfirmDialog({ pending, onClose }: Props) {
   const { action, day, last } = pending
-  const dialog = useRef<HTMLDialogElement>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
   const [time, setTime] = useState(toTimeValue(pending.at))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    dialog.current!.showModal()
-    // Otherwise the time field gets focus and the phone opens its time picker.
-    heading.current!.focus()
-  }, [])
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -61,11 +54,8 @@ export function ConfirmDialog({ pending, onClose }: Props) {
   }
 
   return (
-    <dialog ref={dialog} className="confirm" aria-labelledby="confirm-title" onClose={onClose}>
+    <ModalDialog title={ACTION_LABEL[action]} onClose={onClose}>
       <form onSubmit={submit} noValidate>
-        <h2 ref={heading} id="confirm-title" tabIndex={-1}>
-          {ACTION_LABEL[action]}
-        </h2>
         <p>{formatDate(pending.at)}</p>
         <label>
           <span>Adjust the time if you need to</span>
@@ -80,16 +70,13 @@ export function ConfirmDialog({ pending, onClose }: Props) {
             }}
           />
         </label>
-        <p id="confirm-error" className="confirm-error" role="alert">
+        <p id="confirm-error" className="modal-error" role="alert">
           {error}
         </p>
         <button type="submit" className="primary" disabled={saving}>
           Submit
         </button>
-        <button type="button" className="quiet" onClick={() => dialog.current!.close()}>
-          Cancel
-        </button>
       </form>
-    </dialog>
+    </ModalDialog>
   )
 }
