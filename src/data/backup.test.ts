@@ -1,10 +1,13 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { parseBackup, toBackup, toCsv } from '../domain/backup'
+import { type Backup, parseBackup, toBackup, toCsv } from '../domain/backup'
 import type { ClockEntry } from '../domain/clock'
+import { DEFAULT_WEEK, type Schedule } from '../domain/schedule'
 import { workdayOf } from '../domain/workday'
 import { db } from './db'
-import { allEntries, importEntries } from './entries'
+import { allEntries } from './entries'
+import { importBackup } from './importBackup'
+import { savedSchedules } from './schedules'
 
 const at = (d: number, h: number, min = 0) => new Date(2026, 2, d, h, min).getTime()
 
@@ -24,6 +27,20 @@ const SAVED = [
   entry('e', at(12, 7, 45)),
 ]
 
+const SCHEDULES: Schedule[] = [
+  { id: 'r', kind: 'regular', start: '2026-03-01', week: [...DEFAULT_WEEK].reverse() },
+  {
+    id: 's',
+    kind: 'occasional',
+    name: 'Summer',
+    start: '2026-07-01',
+    end: '2026-08-31',
+    week: DEFAULT_WEEK,
+  },
+]
+
+const ALL: Backup = { clocks: SAVED, schedules: SCHEDULES }
+
 const problem = (text: string) => {
   try {
     parseBackup(text)
@@ -32,30 +49,40 @@ const problem = (text: string) => {
   }
 }
 
-beforeEach(() => db.entries.clear())
+beforeEach(() => Promise.all([db.entries.clear(), db.schedules.clear()]))
 
 describe('importing a backup', () => {
   it('restores everything exactly in an empty app', async () => {
-    expect(await importEntries(parseBackup(toBackup(SAVED, at(13, 9))))).toBe(5)
+    const added = await importBackup(parseBackup(toBackup(ALL, at(13, 9))))
+    expect(added).toEqual({ clocks: 5, schedules: 2 })
     expect(await allEntries()).toEqual(SAVED)
+    expect(await savedSchedules()).toEqual(SCHEDULES)
   })
 
   it('adds nothing the second time', async () => {
-    const backup = parseBackup(toBackup(SAVED, at(13, 9)))
-    await importEntries(backup)
-    expect(await importEntries(backup)).toBe(0)
+    const backup = parseBackup(toBackup(ALL, at(13, 9)))
+    await importBackup(backup)
+    expect(await importBackup(backup)).toEqual({ clocks: 0, schedules: 0 })
     expect(await allEntries()).toEqual(SAVED)
+    expect(await savedSchedules()).toEqual(SCHEDULES)
   })
 
   it('keeps clocks in and out within the same minute', async () => {
     const pair = [entry('a', at(10, 8)), entry('b', at(10, 8))]
-    expect(await importEntries(parseBackup(toBackup(pair, at(13, 9))))).toBe(2)
+    const backup = parseBackup(toBackup({ clocks: pair, schedules: [] }, at(13, 9)))
+    expect((await importBackup(backup)).clocks).toBe(2)
+  })
+
+  it('keeps the schedules of an app that has its own', async () => {
+    await db.schedules.add({ ...SCHEDULES[0]!, id: 'mine' })
+    expect(await importBackup(ALL)).toEqual({ clocks: 5, schedules: 0 })
+    expect((await savedSchedules()).map((s) => s.id)).toEqual(['mine'])
   })
 
   it('keeps what is already here: corrected clocks, retyped clocks and other days', async () => {
     const here = [entry('a', at(10, 8, 10)), entry('typed', at(10, 12)), entry('other', at(9, 8))]
     await db.entries.bulkAdd(here)
-    expect(await importEntries(SAVED)).toBe(3)
+    expect((await importBackup(ALL)).clocks).toBe(3)
     const ids = (await allEntries()).map((e) => e.id)
     expect(ids).toEqual(['other', 'a', 'typed', 'c', 'd', 'e'])
     expect(await db.entries.get('a')).toEqual(here[0])
@@ -63,10 +90,16 @@ describe('importing a backup', () => {
 })
 
 describe('reading a backup', () => {
-  const good = toBackup(SAVED, at(13, 9))
+  const good = toBackup(ALL, at(13, 9))
 
   it('accepts a byte order mark and spaces around it', () => {
-    expect(parseBackup(`\uFEFF\n${good}\n`)).toEqual(SAVED)
+    expect(parseBackup(`\uFEFF\n${good}\n`)).toEqual(ALL)
+  })
+
+  it('accepts a backup from before there were schedules', () => {
+    const { schedules: _, ...old } = JSON.parse(good)
+    const text = JSON.stringify({ ...old, format: 1 })
+    expect(parseBackup(text)).toEqual({ clocks: SAVED, schedules: [] })
   })
 
   it('refuses other files', () => {
@@ -80,10 +113,13 @@ describe('reading a backup', () => {
     expect(problem(good.replace('"2026-03-12"', '"2026-02-30"'))).toBe('damaged')
     expect(problem(good.replace(String(at(10, 8)), '"08:00"'))).toBe('damaged')
     expect(problem(good.replace('"id": "b"', '"id": "a"'))).toBe('damaged')
+    expect(problem(good.replace('"2026-08-31"', '"2026-06-30"'))).toBe('damaged')
+    expect(problem(good.replace('"16:00"', '"07:00"'))).toBe('damaged')
+    expect(problem(good.replace('"schedules"', '"other"'))).toBe('damaged')
   })
 
   it('refuses a backup from a newer app', () => {
-    expect(problem(good.replace('"format": 1', '"format": 2'))).toBe('newer-app')
+    expect(problem(good.replace('"format": 2', '"format": 3'))).toBe('newer-app')
   })
 })
 

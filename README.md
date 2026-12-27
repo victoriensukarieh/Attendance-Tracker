@@ -1,6 +1,6 @@
 # Attendance Tracker
 
-A personal app for logging work hours from a phone: slide to clock in, slide to clock out. The history page lists past days, flags a missing clock, and lets you add, change or delete one.
+A personal app for logging work hours from a phone: slide to clock in, slide to clock out. The history page lists past days, flags a missing clock, and lets you add, change or delete one. The schedule page keeps your working hours: one schedule at a time, with occasional ones (such as Ramadan) between two dates and the past ones archived.
 
 It is a web app that installs on the Home Screen (iPhone or Android), opens full screen and works offline. Clock times are stored only on the device that recorded them. The settings page exports them to a backup file (JSON) that another copy of the app can import, or to a CSV file for a spreadsheet.
 

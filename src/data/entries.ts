@@ -6,7 +6,6 @@ import {
   inOrder,
   nextAction,
 } from '../domain/clock'
-import { missingFrom } from '../domain/backup'
 import { type DayKey, floorToMinute, type MonthKey, workdayOf } from '../domain/workday'
 import { db } from './db'
 
@@ -88,16 +87,4 @@ export async function deleteClock(id: string): Promise<void> {
 /** Every saved clock, oldest first. */
 export async function allEntries(): Promise<ClockEntry[]> {
   return inOrder(await db.entries.toArray())
-}
-
-/**
- * Adds the clocks of a backup that aren't saved yet and returns how many that
- * were. Clocks that are already here are never changed or removed.
- */
-export async function importEntries(backup: ClockEntry[]): Promise<number> {
-  return db.transaction('rw', db.entries, async () => {
-    const added = missingFrom(await db.entries.toArray(), backup)
-    await db.entries.bulkAdd(added)
-    return added.length
-  })
 }
