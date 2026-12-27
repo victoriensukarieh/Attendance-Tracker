@@ -2,7 +2,7 @@
 
 A personal app for logging work hours from a phone: slide to clock in, slide to clock out. The history page lists past days, flags a missing clock, and lets you add, change or delete one.
 
-It is a web app that installs on the Home Screen (iPhone or Android), opens full screen and works offline. Clock times are stored only on the device that recorded them.
+It is a web app that installs on the Home Screen (iPhone or Android), opens full screen and works offline. Clock times are stored only on the device that recorded them. The settings page exports them to a backup file (JSON) that another copy of the app can import, or to a CSV file for a spreadsheet.
 
 ## Development
 

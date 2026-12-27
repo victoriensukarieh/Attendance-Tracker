@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
-export type Page = 'clock' | 'history'
+const PAGES = ['clock', 'history', 'settings'] as const
+export type Page = (typeof PAGES)[number]
 
 const subscribe = (onChange: () => void) => {
   window.addEventListener('hashchange', onChange)
@@ -9,7 +10,8 @@ const subscribe = (onChange: () => void) => {
 
 /** The page named in the address, so the phone's back gesture works. */
 export function usePage(): Page {
-  return useSyncExternalStore(subscribe, () =>
-    window.location.hash === '#history' ? 'history' : 'clock',
+  return useSyncExternalStore(
+    subscribe,
+    () => PAGES.find((page) => window.location.hash === `#${page}`) ?? 'clock',
   )
 }

@@ -16,6 +16,12 @@ export function floorToMinute(ms: number): number {
 export function workdayOf(ms: number): DayKey {
   const d = new Date(ms)
   if (d.getHours() < DAY_START_HOUR) d.setDate(d.getDate() - 1)
+  return toDateValue(d.getTime())
+}
+
+/** Local calendar date as YYYY-MM-DD. */
+export function toDateValue(ms: number): string {
+  const d = new Date(ms)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
