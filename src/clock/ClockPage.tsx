@@ -4,9 +4,9 @@ import { entriesOn } from '../data/entries'
 import { type ClockEntry, nextAction } from '../domain/clock'
 import { type DayKey, toTimeValue, workdayOf } from '../domain/workday'
 import { ConfirmDialog, type PendingClock } from './ConfirmDialog'
-import { ACTION_LABEL, formatDate } from './format'
+import { ACTION_LABEL, formatDate, STORAGE_ERROR } from '../ui/format'
 import { SlideToConfirm } from './SlideToConfirm'
-import { useNow } from './useNow'
+import { useNow } from '../ui/useNow'
 
 interface DayState {
   day: DayKey
@@ -20,6 +20,13 @@ async function loadDay(day: DayKey): Promise<DayState> {
   } catch {
     return { day, entries: null }
   }
+}
+
+/** Colours the whole app for the clocked-in state. */
+function showClockedIn(clockedIn: boolean) {
+  document.documentElement.dataset.clocked = clockedIn ? 'in' : 'out'
+  const ground = getComputedStyle(document.documentElement).getPropertyValue('--ground').trim()
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ground)
 }
 
 export function ClockPage() {
@@ -36,9 +43,9 @@ export function ClockPage() {
   const clockedIn = action === 'out'
 
   useEffect(() => {
-    document.documentElement.dataset.clocked = clockedIn ? 'in' : 'out'
-    const ground = getComputedStyle(document.documentElement).getPropertyValue('--ground').trim()
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ground)
+    showClockedIn(clockedIn)
+    // The other pages keep the plain colours.
+    return () => showClockedIn(false)
   }, [clockedIn])
 
   const slide = () => {
@@ -49,7 +56,7 @@ export function ClockPage() {
   }
 
   let status = ''
-  if (current && !entries) status = 'This device isn’t letting the app save data. Close the app and open it again.'
+  if (current && !entries) status = STORAGE_ERROR
   else if (clockedIn) status = `Clocked in at ${toTimeValue(last!.at)}`
   else if (last) status = `Clocked out at ${toTimeValue(last.at)}`
   else if (entries) status = 'Not clocked in yet'

@@ -34,3 +34,16 @@ export function timeOnWorkday(day: DayKey, time: string): number | null {
   const afterMidnight = hours < DAY_START_HOUR ? 1 : 0
   return new Date(year, month - 1, date + afterMidnight, hours, Number(match[2])).getTime()
 }
+
+/** Calendar month as YYYY-MM. */
+export type MonthKey = string
+
+export function monthOf(day: DayKey): MonthKey {
+  return day.slice(0, 7)
+}
+
+export function shiftMonth(month: MonthKey, by: number): MonthKey {
+  const [year, index] = month.split('-').map(Number) as [number, number]
+  const d = new Date(year, index - 1 + by, 1)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
+}

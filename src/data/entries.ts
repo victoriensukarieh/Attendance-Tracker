@@ -1,5 +1,12 @@
-import { type ClockAction, type ClockEntry, checkTime, inOrder, nextAction } from '../domain/clock'
-import { type DayKey, floorToMinute, workdayOf } from '../domain/workday'
+import {
+  type ClockAction,
+  type ClockEntry,
+  checkEdit,
+  checkTime,
+  inOrder,
+  nextAction,
+} from '../domain/clock'
+import { type DayKey, floorToMinute, type MonthKey, workdayOf } from '../domain/workday'
 import { db } from './db'
 
 // Screens read and write entries only through this file, so that an online
@@ -34,4 +41,45 @@ export async function addClock(action: ClockAction, at: number): Promise<ClockEn
     await db.entries.add(entry)
     return entry
   })
+}
+
+/** The month's recorded days, each with its entries in order. */
+export async function entriesInMonth(month: MonthKey): Promise<Map<DayKey, ClockEntry[]>> {
+  const entries = await db.entries.where('day').startsWith(`${month}-`).toArray()
+  const days = new Map<DayKey, ClockEntry[]>()
+  for (const entry of inOrder(entries)) {
+    const day = days.get(entry.day)
+    if (day) day.push(entry)
+    else days.set(entry.day, [entry])
+  }
+  return days
+}
+
+/**
+ * Adds a clock anywhere in the past. Whether it is an in or an out follows
+ * from where it lands in the day.
+ */
+export async function addMissingClock(at: number): Promise<void> {
+  await db.transaction('rw', db.entries, async () => {
+    const now = Date.now()
+    const day = workdayOf(at)
+    if (checkEdit(at, await entriesOn(day), now)) throw new ClockConflict()
+    await db.entries.add({ id: crypto.randomUUID(), day, at, createdAt: now, updatedAt: now })
+  })
+}
+
+/** Moves a clock to another time. Throws ClockConflict if it no longer exists. */
+export async function moveClock(id: string, at: number): Promise<void> {
+  await db.transaction('rw', db.entries, async () => {
+    const now = Date.now()
+    const day = workdayOf(at)
+    const others = (await entriesOn(day)).filter((e) => e.id !== id)
+    if (checkEdit(at, others, now)) throw new ClockConflict()
+    const updated = await db.entries.update(id, { day, at, updatedAt: now })
+    if (!updated) throw new ClockConflict()
+  })
+}
+
+export async function deleteClock(id: string): Promise<void> {
+  await db.entries.delete(id)
 }

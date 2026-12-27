@@ -39,3 +39,32 @@ export function checkTime(
   if (last && at < last.at) return 'before-last'
   return null
 }
+
+export interface ClockPair {
+  in: ClockEntry
+  /** Left out when the day's last clock has no match. */
+  out?: ClockEntry
+}
+
+/** Splits a day's ordered entries into in/out pairs. */
+export function toPairs(entries: ClockEntry[]): ClockPair[] {
+  const pairs: ClockPair[] = []
+  for (let i = 0; i < entries.length; i += 2) pairs.push({ in: entries[i]!, out: entries[i + 1] })
+  return pairs
+}
+
+/** The day as it would be with one more clock at the given time. */
+export function withTime(entries: ClockEntry[], day: DayKey, at: number): ClockEntry[] {
+  return inOrder([...entries, { id: '', day, at, createdAt: 0, updatedAt: 0 }])
+}
+
+/** Why a clock can't be put at a time by hand, or null if it can. */
+export function checkEdit(
+  at: number,
+  others: ClockEntry[],
+  now: number,
+): 'future' | 'duplicate' | null {
+  if (at > now) return 'future'
+  if (others.some((e) => e.at === at)) return 'duplicate'
+  return null
+}
