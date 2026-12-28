@@ -1,7 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { type ChangeEvent, useState } from 'react'
-import { allEntries } from '../data/entries'
-import { savedSchedules } from '../data/schedules'
+import { savedData } from '../data/backup'
 import {
   type Backup,
   BackupError,
@@ -10,13 +9,15 @@ import {
   toBackup,
   toCsv,
 } from '../domain/backup'
+import { limitIn } from '../domain/balance'
 import { FIRST_SCHEDULE, scheduleOn } from '../domain/schedule'
 import { toDateValue, workdayOf } from '../domain/workday'
-import { nameOf } from '../schedule/describe'
+import { formatHours, nameOf } from '../schedule/describe'
 import { formatRange, plural, STORAGE_ERROR } from '../ui/format'
 import { saveFile } from '../ui/saveFile'
 import { useNow } from '../ui/useNow'
 import { describeImport, ImportDialog } from './ImportDialog'
+import { LeaveLimitDialog } from './LeaveLimitDialog'
 import { PasteDialog } from './PasteDialog'
 
 const PROBLEM: Record<BackupProblem, string> = {
@@ -38,20 +39,22 @@ interface Message {
 
 export function SettingsPage() {
   // Loaded ahead of the tap, because iOS opens the share menu only right after one.
-  const saved = useLiveQuery(
-    () =>
-      Promise.all([allEntries(), savedSchedules()])
-        .then(([clocks, schedules]): Backup => ({ clocks, schedules }))
-        .catch(() => null),
-    [],
-  )
+  const saved = useLiveQuery(() => savedData().catch(() => null), [])
   const today = workdayOf(useNow())
   const [backup, setBackup] = useState<Backup | null>(null)
+  const [changingLimit, setChangingLimit] = useState(false)
   const [pasting, setPasting] = useState(false)
   const [exported, setExported] = useState<Message | null>(null)
   const [imported, setImported] = useState<Message | null>(null)
   const noClocks = !saved?.clocks.length
-  const empty = noClocks && !saved?.schedules.length
+  const { clocks: _, ...others } = saved ?? { clocks: [] }
+  const onlyClocks = Object.values(others).every((list) => list.length === 0)
+
+  const thisYear = Number(today.slice(0, 4))
+  const limits = saved?.leaveLimits ?? []
+  const limit = limitIn(limits, thisYear)
+  const nextLimit = limitIn(limits, thisYear + 1)
+  const todayChange = saved?.dayChanges.find((c) => c.day === today)
 
   const save = async (kind: 'json' | 'csv') => {
     const now = Date.now()
@@ -118,11 +121,28 @@ export function SettingsPage() {
 
       <a className="panel panel-link" href="#schedule">
         <h2>Work schedule</h2>
-        <p>{saved && nameOf(scheduleOn([FIRST_SCHEDULE, ...saved.schedules], today))}</p>
+        <p>
+          {saved &&
+            (todayChange
+              ? `Today only: ${formatHours(todayChange.hours)}`
+              : nameOf(scheduleOn([FIRST_SCHEDULE, ...saved.schedules], today)))}
+        </p>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M9 5l7 7-7 7" />
         </svg>
       </a>
+
+      <section className="panel" aria-labelledby="limit-title">
+        <h2 id="limit-title">Vacation limit</h2>
+        <p>
+          Your balance can hold up to {plural(limit, 'year')} of vacation days
+          {nextLimit !== limit && `, and ${plural(nextLimit, 'year')} from 1 January ${thisYear + 1}`}
+          . Days above that are lost on 1 January.
+        </p>
+        <button type="button" disabled={!saved} onClick={() => setChangingLimit(true)}>
+          Change
+        </button>
+      </section>
 
       <section className="panel" aria-labelledby="export-title">
         <h2 id="export-title">Export</h2>
@@ -133,15 +153,15 @@ export function SettingsPage() {
               (noClocks
                 ? 'No clocks saved in this app yet.'
                 : `${plural(saved.clocks.length, 'clock')} saved in this app, ${formatRange(saved.clocks)}.`)}
-          {!!saved?.schedules.length && ' The backup includes your schedules.'}
+          {!onlyClocks && ' The backup includes your schedules, days off and vacation balances.'}
         </p>
-        <button type="button" className="primary" disabled={empty} onClick={() => save('json')}>
+        <button type="button" className="primary" disabled={noClocks && onlyClocks} onClick={() => save('json')}>
           Export backup (JSON)
         </button>
         <button type="button" disabled={noClocks} onClick={() => save('csv')}>
           Export for Excel (CSV)
         </button>
-        <button type="button" className="quiet" disabled={empty} onClick={copy}>
+        <button type="button" className="quiet" disabled={noClocks && onlyClocks} onClick={copy}>
           Copy backup as text
         </button>
         {line(exported)}
@@ -149,7 +169,7 @@ export function SettingsPage() {
 
       <section className="panel" aria-labelledby="import-title">
         <h2 id="import-title">Import</h2>
-        <p>Adds the clocks and schedules from a JSON backup. Nothing already in the app is changed or deleted.</p>
+        <p>Adds what a JSON backup has and this app doesn’t. Nothing already in the app is changed or deleted.</p>
         {line(imported)}
         <label className="file-button">
           Choose a backup file
@@ -167,6 +187,14 @@ export function SettingsPage() {
         </button>
       </section>
 
+      {saved && changingLimit && (
+        <LeaveLimitDialog
+          limits={limits}
+          thisYear={thisYear}
+          firstYear={saved.leaveYears.map((y) => y.year).sort((a, b) => a - b)[0]}
+          onClose={() => setChangingLimit(false)}
+        />
+      )}
       {pasting && <PasteDialog onSubmit={paste} onClose={() => setPasting(false)} />}
       {backup && (
         <ImportDialog

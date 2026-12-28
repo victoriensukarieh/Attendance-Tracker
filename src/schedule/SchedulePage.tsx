@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
+import { allDayChanges } from '../data/dayChanges'
 import { allSchedules } from '../data/schedules'
+import type { DayChange, WorkPlan } from '../domain/dayChange'
 import {
   DEFAULT_WEEK,
   type OccasionalSchedule,
@@ -13,7 +15,8 @@ import {
 import { type DayKey, workdayOf } from '../domain/workday'
 import { formatFullDay, plural, STORAGE_ERROR } from '../ui/format'
 import { useNow } from '../ui/useNow'
-import { formatPeriod, nameOf } from './describe'
+import { DayChangeDialog, type DayChangeDraft } from './DayChangeDialog'
+import { formatHours, formatPeriod, nameOf } from './describe'
 import { ScheduleDialog, type ScheduleDraft } from './ScheduleDialog'
 import { WeekHours } from './WeekHours'
 
@@ -38,8 +41,15 @@ const reuse = (schedule: Schedule, today: DayKey): ScheduleDraft => ({
 
 export function SchedulePage() {
   const today = workdayOf(useNow())
-  const schedules = useLiveQuery(() => allSchedules().catch(() => null), [])
+  const plan = useLiveQuery(
+    () =>
+      Promise.all([allSchedules(), allDayChanges()])
+        .then(([schedules, dayChanges]): WorkPlan => ({ schedules, dayChanges }))
+        .catch(() => null),
+    [],
+  )
   const [draft, setDraft] = useState<ScheduleDraft | null>(null)
+  const [dayDraft, setDayDraft] = useState<DayChangeDraft | null>(null)
 
   return (
     <main className="settings-page">
@@ -51,14 +61,22 @@ export function SchedulePage() {
         </a>
         <h1>Work schedule</h1>
       </header>
-      {schedules === null && <p className="history-note">{STORAGE_ERROR}</p>}
-      {schedules && <Schedules schedules={schedules} today={today} onOpen={setDraft} />}
-      {schedules && draft && (
+      {plan === null && <p className="history-note">{STORAGE_ERROR}</p>}
+      {plan && <Schedules plan={plan} today={today} onOpen={setDraft} onOpenDay={setDayDraft} />}
+      {plan && draft && (
         <ScheduleDialog
           draft={draft}
-          schedules={schedules}
+          schedules={plan.schedules}
           today={today}
           onClose={() => setDraft(null)}
+        />
+      )}
+      {plan && dayDraft && (
+        <DayChangeDialog
+          draft={dayDraft}
+          plan={plan}
+          today={today}
+          onClose={() => setDayDraft(null)}
         />
       )}
     </main>
@@ -66,12 +84,17 @@ export function SchedulePage() {
 }
 
 interface SchedulesProps {
-  schedules: Schedule[]
+  plan: WorkPlan
   today: DayKey
   onOpen: (draft: ScheduleDraft) => void
+  onOpenDay: (draft: DayChangeDraft) => void
 }
 
-function Schedules({ schedules, today, onOpen }: SchedulesProps) {
+function Schedules({ plan, today, onOpen, onOpenDay }: SchedulesProps) {
+  const { schedules } = plan
+  const dayChanges = [...plan.dayChanges].sort((a, b) => a.day.localeCompare(b.day))
+  const todayChange = dayChanges.find((c) => c.day === today)
+  const pastChanges = dayChanges.filter((c) => c.day < today).reverse()
   const active = scheduleOn(schedules, today)
   const regular = regularOn(schedules, today)
   const periods = timeline(schedules)
@@ -94,9 +117,11 @@ function Schedules({ schedules, today, onOpen }: SchedulesProps) {
 
   return (
     <>
+      {todayChange && <DayChangePanel change={todayChange} tag="Active today" onOpen={onOpenDay} />}
+
       {active.kind === 'occasional' && (
         <section className="panel" aria-labelledby="active-title">
-          <p className="tag">Active now</p>
+          {!todayChange && <p className="tag">Active now</p>}
           <h2 id="active-title">{active.name}</h2>
           <p>{formatPeriod(active.start, active.end, today)}</p>
           <WeekHours week={active.week} />
@@ -107,7 +132,7 @@ function Schedules({ schedules, today, onOpen }: SchedulesProps) {
       )}
 
       <section className="panel" aria-labelledby="regular-title">
-        {active === regular && <p className="tag">Active now</p>}
+        {active === regular && !todayChange && <p className="tag">Active now</p>}
         <h2 id="regular-title">{nameOf(regular)}</h2>
         <p>{regularDates()}</p>
         <WeekHours week={regular.week} short={active !== regular} />
@@ -157,6 +182,12 @@ function Schedules({ schedules, today, onOpen }: SchedulesProps) {
         </section>
       ))}
 
+      {dayChanges
+        .filter((c) => c.day > today)
+        .map((change) => (
+          <DayChangePanel key={change.day} change={change} tag="Upcoming" onOpen={onOpenDay} />
+        ))}
+
       <button
         type="button"
         className="add-clock"
@@ -171,12 +202,15 @@ function Schedules({ schedules, today, onOpen }: SchedulesProps) {
       >
         Add an occasional schedule
       </button>
+      <button type="button" className="add-clock" onClick={() => onOpenDay({ day: today })}>
+        Change a single day
+      </button>
 
-      {archived.length > 0 && (
+      {archived.length + pastChanges.length > 0 && (
         <details className="panel archive">
           <summary>
             <h2>Archived</h2>
-            <span>{plural(archived.length, 'schedule')}</span>
+            <span>{plural(archived.length + pastChanges.length, 'schedule')}</span>
           </summary>
           {archived.map((period) => (
             <ArchivedSchedule
@@ -186,9 +220,53 @@ function Schedules({ schedules, today, onOpen }: SchedulesProps) {
               onOpen={onOpen}
             />
           ))}
+          {pastChanges.map((change) => (
+            <section key={change.day} aria-labelledby={`day-change-${change.day}`}>
+              <h3 id={`day-change-${change.day}`}>{change.description || 'Single day'}</h3>
+              <p>{formatFullDay(change.day)}</p>
+              <p>{formatHours(change.hours)}</p>
+              <div className="archive-actions">
+                <button type="button" onClick={() => onOpenDay({ day: '', reuse: change })}>
+                  Reuse
+                </button>
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() => onOpenDay({ day: change.day, saved: change })}
+                >
+                  Edit
+                </button>
+              </div>
+            </section>
+          ))}
         </details>
       )}
     </>
+  )
+}
+
+interface DayChangeProps {
+  change: DayChange
+  tag: string
+  onOpen: (draft: DayChangeDraft) => void
+}
+
+function DayChangePanel({ change, tag, onOpen }: DayChangeProps) {
+  const { day, hours, description } = change
+  return (
+    <section className="panel" aria-labelledby={`day-change-${day}`}>
+      <p className="tag">{tag}</p>
+      <h2 id={`day-change-${day}`}>{description || 'Single day'}</h2>
+      <dl className="week">
+        <div>
+          <dt>{formatFullDay(day)}</dt>
+          <dd>{formatHours(hours)}</dd>
+        </div>
+      </dl>
+      <button type="button" onClick={() => onOpen({ day, saved: change })}>
+        Edit
+      </button>
+    </section>
   )
 }
 

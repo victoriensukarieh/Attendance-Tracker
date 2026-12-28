@@ -67,7 +67,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -85,8 +86,8 @@ input {
 .tabs {
   display: flex;
   justify-content: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1.75rem calc(env(safe-area-inset-bottom) + 0.5rem);
+  gap: 0.25rem;
+  padding: 0.5rem 1rem calc(env(safe-area-inset-bottom) + 0.5rem);
 }
 
 .tabs a {
@@ -98,6 +99,7 @@ input {
   color: var(--ink-soft);
   font-weight: 500;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .tabs a[aria-current] {
@@ -398,6 +400,10 @@ input {
   cursor: pointer;
 }
 
+.add-clock + .add-clock {
+  margin-top: -0.25rem;
+}
+
 .history-note {
   padding: 3rem 1rem;
   color: var(--ink-soft);
@@ -686,6 +692,59 @@ button.clock {
   margin-top: 1.25rem;
 }
 
+.panel .balance {
+  color: var(--sheet-soft);
+  font-weight: 500;
+}
+
+.balance strong {
+  display: block;
+  color: var(--sheet-ink);
+  font-size: 2.25rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.balance strong[data-negative] {
+  color: var(--error);
+}
+
+.days-off {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.days-off button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 0.75rem;
+  width: 100%;
+  padding: 0.875rem 1rem;
+  border: 0;
+  border-radius: 1.25rem;
+  background: var(--sheet);
+  color: var(--sheet-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.days-off strong,
+.days-off .amount {
+  font-weight: 600;
+}
+
+.days-off .description,
+.days-off .dates {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.days-off .dates {
+  color: var(--sheet-soft);
+}
+
 .archive summary {
   display: flex;
   align-items: center;
@@ -761,6 +820,12 @@ button.clock {
   cursor: pointer;
 }
 
+.modal .choice[data-count='4'] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 1.625rem;
+}
+
 .choice input {
   position: absolute;
   opacity: 0;
@@ -788,6 +853,24 @@ button.clock {
   font-size: 1.25rem;
   font-weight: 600;
   text-align: center;
+}
+
+select.text-field {
+  text-align-last: center;
+  color: inherit;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.hours-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.hours-pair .picker {
+  height: 3.25rem;
+  font-size: 1.25rem;
 }
 
 .text-field::placeholder {

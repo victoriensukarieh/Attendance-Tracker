@@ -1,5 +1,6 @@
 import { ClockPage } from './clock/ClockPage'
 import { HistoryPage } from './history/HistoryPage'
+import { DaysOffPage } from './leave/DaysOffPage'
 import { SchedulePage } from './schedule/SchedulePage'
 import { SettingsPage } from './settings/SettingsPage'
 import { type Page, usePage } from './ui/usePage'
@@ -7,6 +8,7 @@ import { type Page, usePage } from './ui/usePage'
 const TABS: { page: Page; label: string }[] = [
   { page: 'clock', label: 'Clock' },
   { page: 'history', label: 'History' },
+  { page: 'days-off', label: 'Days off' },
   { page: 'settings', label: 'Settings' },
 ]
 
@@ -17,6 +19,7 @@ export function App() {
     <>
       {page === 'clock' && <ClockPage />}
       {page === 'history' && <HistoryPage />}
+      {page === 'days-off' && <DaysOffPage />}
       {page === 'settings' && <SettingsPage />}
       {page === 'schedule' && <SchedulePage />}
       <nav className="tabs" aria-label="Pages">

@@ -10,9 +10,11 @@ import {
   type Week,
 } from '../domain/schedule'
 import { type DayKey, shiftDay } from '../domain/workday'
+import { Choice } from '../ui/Choice'
 import { formatFullDay } from '../ui/format'
 import { ModalDialog } from '../ui/ModalDialog'
 import { PickerField } from '../ui/PickerField'
+import { TextField } from '../ui/TextField'
 import { WEEKDAYS } from './describe'
 import { WeekEditor } from './WeekEditor'
 import { WeekHours } from './WeekHours'
@@ -191,34 +193,20 @@ export function ScheduleDialog({ draft, schedules, today, onClose }: Props) {
     <ModalDialog key="edit" title={draft.title} onClose={onClose}>
       <form onSubmit={submit} noValidate>
         {draft.anyKind && (
-          <fieldset className="choice">
-            <legend className="visually-hidden">Kind of schedule</legend>
-            {(['regular', 'occasional'] as const).map((value) => (
-              <label key={value}>
-                <input
-                  type="radio"
-                  name="kind"
-                  checked={kind === value}
-                  onChange={() => edit(setKind)(value)}
-                />
-                {value === 'regular' ? 'Regular' : 'Occasional'}
-              </label>
-            ))}
-          </fieldset>
+          <Choice
+            label="Kind of schedule"
+            options={{ regular: 'Regular', occasional: 'Occasional' }}
+            value={kind}
+            onChange={edit(setKind)}
+          />
         )}
         {kind === 'occasional' && (
-          <label>
-            <span className="picker-label">Name</span>
-            <input
-              type="text"
-              className="text-field"
-              value={name}
-              placeholder="For example, Ramadan"
-              maxLength={40}
-              autoComplete="off"
-              onChange={(e) => edit(setName)(e.target.value)}
-            />
-          </label>
+          <TextField
+            label="Name"
+            value={name}
+            placeholder="For example, Ramadan"
+            onChange={edit(setName)}
+          />
         )}
         <PickerField
           type="date"
