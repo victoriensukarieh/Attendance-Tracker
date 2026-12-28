@@ -55,6 +55,11 @@ export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`
 }
 
+/** A number of days that may be half or negative, such as "−1.5 days". */
+export function formatDays(days: number): string {
+  return `${String(days).replace('-', '−')} day${Math.abs(days) === 1 ? '' : 's'}`
+}
+
 const monthFormat = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 
 export function formatMonth(month: MonthKey): string {

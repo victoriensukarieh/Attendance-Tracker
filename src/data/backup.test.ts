@@ -6,7 +6,7 @@ import { DEFAULT_WEEK, type Schedule } from '../domain/schedule'
 import { workdayOf } from '../domain/workday'
 import { db } from './db'
 import { allEntries } from './entries'
-import { importBackup } from './importBackup'
+import { importBackup, savedData } from './backup'
 import { savedSchedules } from './schedules'
 
 const at = (d: number, h: number, min = 0) => new Date(2026, 2, d, h, min).getTime()
@@ -39,7 +39,31 @@ const SCHEDULES: Schedule[] = [
   },
 ]
 
-const ALL: Backup = { clocks: SAVED, schedules: SCHEDULES }
+const NOTHING: Backup = {
+  clocks: [],
+  schedules: [],
+  dayChanges: [],
+  daysOff: [],
+  leaveYears: [],
+  leaveLimits: [],
+}
+
+const ALL: Backup = {
+  clocks: SAVED,
+  schedules: SCHEDULES,
+  dayChanges: [
+    { day: '2026-03-10', hours: { start: '08:00', end: '12:00' }, description: 'Early leave' },
+  ],
+  daysOff: [
+    { id: 'h', kind: 'half', start: '2026-04-06', end: '2026-04-06', part: 'noon', description: '' },
+    { id: 'l', kind: 'annual', start: '2026-08-03', end: '2026-08-07', description: 'Trip' },
+  ],
+  leaveYears: [
+    { year: 2025, days: 19, remaining: { days: 7.5, on: '2025-12-31' } },
+    { year: 2026, days: 19 },
+  ],
+  leaveLimits: [{ from: 2026, years: 3 }],
+}
 
 const problem = (text: string) => {
   try {
@@ -49,40 +73,48 @@ const problem = (text: string) => {
   }
 }
 
-beforeEach(() => Promise.all([db.entries.clear(), db.schedules.clear()]))
+beforeEach(() => Promise.all(db.tables.map((table) => table.clear())))
 
 describe('importing a backup', () => {
   it('restores everything exactly in an empty app', async () => {
-    const added = await importBackup(parseBackup(toBackup(ALL, at(13, 9))))
-    expect(added).toEqual({ clocks: 5, schedules: 2 })
-    expect(await allEntries()).toEqual(SAVED)
-    expect(await savedSchedules()).toEqual(SCHEDULES)
+    expect(await importBackup(parseBackup(toBackup(ALL, at(13, 9))))).toEqual(ALL)
+    expect(await savedData()).toEqual(ALL)
   })
 
   it('adds nothing the second time', async () => {
     const backup = parseBackup(toBackup(ALL, at(13, 9)))
     await importBackup(backup)
-    expect(await importBackup(backup)).toEqual({ clocks: 0, schedules: 0 })
-    expect(await allEntries()).toEqual(SAVED)
-    expect(await savedSchedules()).toEqual(SCHEDULES)
+    expect(await importBackup(backup)).toEqual(NOTHING)
+    expect(await savedData()).toEqual(ALL)
   })
 
   it('keeps clocks in and out within the same minute', async () => {
     const pair = [entry('a', at(10, 8)), entry('b', at(10, 8))]
-    const backup = parseBackup(toBackup({ clocks: pair, schedules: [] }, at(13, 9)))
-    expect((await importBackup(backup)).clocks).toBe(2)
+    const backup = parseBackup(toBackup({ ...NOTHING, clocks: pair }, at(13, 9)))
+    expect((await importBackup(backup)).clocks).toHaveLength(2)
   })
 
   it('keeps the schedules of an app that has its own', async () => {
     await db.schedules.add({ ...SCHEDULES[0]!, id: 'mine' })
-    expect(await importBackup(ALL)).toEqual({ clocks: 5, schedules: 0 })
+    expect(await importBackup(ALL)).toEqual({ ...ALL, schedules: [] })
     expect((await savedSchedules()).map((s) => s.id)).toEqual(['mine'])
+  })
+
+  it('keeps the days off, balances and limit that are already here', async () => {
+    await db.daysOff.add({ ...ALL.daysOff[1]!, id: 'typed', end: '2026-08-04' })
+    await db.leaveYears.add({ year: 2026, days: 21 })
+    await db.leaveLimits.add({ from: 2027, years: 1 })
+    const added = await importBackup(ALL)
+    expect(added.daysOff).toEqual([ALL.daysOff[0]])
+    expect(added.leaveYears).toEqual([ALL.leaveYears[0]])
+    expect(added.leaveLimits).toEqual([])
+    expect(await db.leaveYears.get(2026)).toEqual({ year: 2026, days: 21 })
   })
 
   it('keeps what is already here: corrected clocks, retyped clocks and other days', async () => {
     const here = [entry('a', at(10, 8, 10)), entry('typed', at(10, 12)), entry('other', at(9, 8))]
     await db.entries.bulkAdd(here)
-    expect((await importBackup(ALL)).clocks).toBe(3)
+    expect((await importBackup(ALL)).clocks).toHaveLength(3)
     const ids = (await allEntries()).map((e) => e.id)
     expect(ids).toEqual(['other', 'a', 'typed', 'c', 'd', 'e'])
     expect(await db.entries.get('a')).toEqual(here[0])
@@ -96,10 +128,12 @@ describe('reading a backup', () => {
     expect(parseBackup(`\uFEFF\n${good}\n`)).toEqual(ALL)
   })
 
-  it('accepts a backup from before there were schedules', () => {
-    const { schedules: _, ...old } = JSON.parse(good)
-    const text = JSON.stringify({ ...old, format: 1 })
-    expect(parseBackup(text)).toEqual({ clocks: SAVED, schedules: [] })
+  it('accepts backups from older versions of the app', () => {
+    const { app, clocks, schedules } = JSON.parse(good)
+    const format1 = JSON.stringify({ app, format: 1, clocks })
+    expect(parseBackup(format1)).toEqual({ ...NOTHING, clocks: SAVED })
+    const format2 = JSON.stringify({ app, format: 2, clocks, schedules })
+    expect(parseBackup(format2)).toEqual({ ...NOTHING, clocks: SAVED, schedules: SCHEDULES })
   })
 
   it('refuses other files', () => {
@@ -115,11 +149,16 @@ describe('reading a backup', () => {
     expect(problem(good.replace('"id": "b"', '"id": "a"'))).toBe('damaged')
     expect(problem(good.replace('"2026-08-31"', '"2026-06-30"'))).toBe('damaged')
     expect(problem(good.replace('"16:00"', '"07:00"'))).toBe('damaged')
-    expect(problem(good.replace('"schedules"', '"other"'))).toBe('damaged')
+    for (const list of ['schedules', 'dayChanges', 'daysOff', 'leaveYears', 'leaveLimits']) {
+      expect(problem(good.replace(`"${list}"`, '"other"'))).toBe('damaged')
+    }
+    expect(problem(good.replace('"noon"', '"evening"'))).toBe('damaged')
+    expect(problem(good.replace('"2026-08-07"', '"2062-08-07"'))).toBe('damaged')
+    expect(problem(good.replace('"2025-12-31"', '"2024-12-31"'))).toBe('damaged')
   })
 
   it('refuses a backup from a newer app', () => {
-    expect(problem(good.replace('"format": 2', '"format": 3'))).toBe('newer-app')
+    expect(problem(good.replace('"format": 3', '"format": 4'))).toBe('newer-app')
   })
 })
 

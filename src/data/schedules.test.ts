@@ -15,17 +15,20 @@ const summer: OccasionalSchedule = {
   week: DEFAULT_WEEK.map((hours) => hours && { start: '08:00', end: '14:00' }),
 }
 
-// First, because it needs a database from before there were schedules.
-it('keeps the clocks saved by the previous version of the app', async () => {
+// First, because it needs a database from an older version.
+it('keeps the clocks and schedules saved by the previous version of the app', async () => {
   const old = new Dexie('attendance')
   old.version(1).stores({ entries: 'id, day, at' })
+  old.version(2).stores({ schedules: 'id' })
   const at = new Date(2026, 2, 10, 8).getTime()
   const clock = { id: 'a', day: '2026-03-10', at, createdAt: at, updatedAt: at }
   await old.table('entries').add(clock)
+  await old.table('schedules').add(summer)
   old.close()
 
   expect(await allEntries()).toEqual([clock])
-  expect(await allSchedules()).toEqual([FIRST_SCHEDULE])
+  expect(await allSchedules()).toEqual([FIRST_SCHEDULE, summer])
+  expect(await db.daysOff.toArray()).toEqual([])
 })
 
 it('saves a schedule together with what it changes around it', async () => {

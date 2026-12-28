@@ -1,4 +1,7 @@
+import type { LeaveData, LeaveLimit, LeaveYear } from './balance'
 import { type ClockEntry, inOrder, toPairs } from './clock'
+import type { DayChange } from './dayChange'
+import { areDatesValid, type DayOff, findClash } from './dayOff'
 import {
   areHoursValid,
   type DayHours,
@@ -9,8 +12,12 @@ import {
 import { type DayKey, toTimeValue } from './workday'
 
 const APP = 'attendance-tracker'
-/** Raise this when a change to the format would make older apps misread it. Format 1 had no schedules. */
-const FORMAT = 2
+/**
+ * Raise this when a change to the format would make older apps misread it.
+ * Format 1 had only clocks, format 2 added schedules, and format 3 single days,
+ * days off and vacation balances.
+ */
+const FORMAT = 3
 
 /** Why a text can't be imported. */
 export type BackupProblem = 'not-a-backup' | 'damaged' | 'newer-app'
@@ -22,13 +29,12 @@ export class BackupError extends Error {
 }
 
 /** Everything the app has saved. */
-export interface Backup {
+export interface Backup extends LeaveData {
   clocks: ClockEntry[]
-  schedules: Schedule[]
 }
 
 /** The text of a JSON file with everything the app has saved. */
-export function toBackup({ clocks: entries, schedules }: Backup, now: number): string {
+export function toBackup({ clocks: entries, ...others }: Backup, now: number): string {
   const clocks = inOrder(entries).map(({ id, day, at, createdAt, updatedAt }) => ({
     id,
     day,
@@ -37,7 +43,7 @@ export function toBackup({ clocks: entries, schedules }: Backup, now: number): s
     updatedAt,
   }))
   const exportedAt = new Date(now).toISOString()
-  const backup = { app: APP, format: FORMAT, exportedAt, clocks, schedules }
+  const backup = { app: APP, format: FORMAT, exportedAt, clocks, ...others }
   return `${JSON.stringify(backup, null, 2)}\n`
 }
 
@@ -65,15 +71,17 @@ function toEntry(value: unknown): ClockEntry {
   return { id, day, at, createdAt, updatedAt }
 }
 
+function toHours(value: unknown): DayHours {
+  const hours = value as Partial<DayHours> | undefined
+  const start = String(hours?.start)
+  const end = String(hours?.end)
+  if (!areHoursValid({ start, end })) throw new BackupError('damaged')
+  return { start, end }
+}
+
 function toWeek(value: unknown): Week {
   if (!Array.isArray(value) || value.length !== 7) throw new BackupError('damaged')
-  return value.map((hours: Partial<DayHours> | null) => {
-    if (hours === null) return null
-    const start = String(hours?.start)
-    const end = String(hours?.end)
-    if (!areHoursValid({ start, end })) throw new BackupError('damaged')
-    return { start, end }
-  })
+  return value.map((hours) => (hours === null ? null : toHours(hours)))
 }
 
 function toSchedule(value: unknown): Schedule {
@@ -102,6 +110,71 @@ function toSchedules(value: unknown): Schedule[] {
   return schedules
 }
 
+function toList<T>(value: unknown, toItem: (item: unknown) => T, keyOf: (item: T) => unknown): T[] {
+  if (!Array.isArray(value)) throw new BackupError('damaged')
+  const items = value.map(toItem)
+  if (!areUnique(items.map(keyOf))) throw new BackupError('damaged')
+  return items
+}
+
+function toDayChange(value: unknown): DayChange {
+  const { day, hours, description } = (value ?? {}) as Record<string, unknown>
+  if (!isDay(day) || typeof description !== 'string') throw new BackupError('damaged')
+  return { day, hours: toHours(hours), description }
+}
+
+function toDayOff(value: unknown): DayOff {
+  const { id, kind, start, end, part, description } = (value ?? {}) as Record<string, unknown>
+  if (
+    typeof id !== 'string' ||
+    !id ||
+    !isDay(start) ||
+    !isDay(end) ||
+    !areDatesValid(start, end) ||
+    typeof description !== 'string'
+  ) {
+    throw new BackupError('damaged')
+  }
+  if (kind === 'annual' || kind === 'sick' || kind === 'holiday') {
+    return { id, kind, start, end, description }
+  }
+  if (kind !== 'half' || start !== end || (part !== 'morning' && part !== 'noon')) {
+    throw new BackupError('damaged')
+  }
+  return { id, kind, start, end, part, description }
+}
+
+function toDaysOff(value: unknown): DayOff[] {
+  const daysOff = toList(value, toDayOff, (d) => d.id)
+  if (daysOff.some((d) => findClash(daysOff, d))) throw new BackupError('damaged')
+  return daysOff
+}
+
+const isYear = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 1000 && (value as number) <= 9999
+
+function toLeaveYear(value: unknown): LeaveYear {
+  const { year, days, remaining } = (value ?? {}) as Record<string, unknown>
+  if (!isYear(year) || !Number.isFinite(days) || (days as number) < 0) {
+    throw new BackupError('damaged')
+  }
+  const entered = { year, days: days as number }
+  if (remaining === undefined) return entered
+  const { days: left, on } = (remaining ?? {}) as Record<string, unknown>
+  if (!Number.isFinite(left) || !isDay(on) || !on.startsWith(`${year}-`)) {
+    throw new BackupError('damaged')
+  }
+  return { ...entered, remaining: { days: left as number, on } }
+}
+
+function toLeaveLimit(value: unknown): LeaveLimit {
+  const { from, years } = (value ?? {}) as Record<string, unknown>
+  if (!isYear(from) || !Number.isInteger(years) || (years as number) < 1) {
+    throw new BackupError('damaged')
+  }
+  return { from, years: years as number }
+}
+
 const areUnique = (values: unknown[]) => new Set(values).size === values.length
 
 /** Reads a backup. Throws BackupError unless all of it is readable. */
@@ -115,25 +188,39 @@ export function parseBackup(text: string): Backup {
   }
   if (data?.app !== APP) throw new BackupError('not-a-backup')
   if (typeof data.format === 'number' && data.format > FORMAT) throw new BackupError('newer-app')
-  if (!Array.isArray(data.clocks)) throw new BackupError('damaged')
-  const clocks = data.clocks.map(toEntry)
-  if (!areUnique(clocks.map((e) => e.id))) throw new BackupError('damaged')
-  return { clocks, schedules: data.format === 1 ? [] : toSchedules(data.schedules) }
-}
-
-/** The clocks of a backup that aren't saved yet, by identity or by time. */
-export function missingFrom(saved: ClockEntry[], backup: ClockEntry[]): ClockEntry[] {
-  const ids = new Set(saved.map((e) => e.id))
-  const times = new Set(saved.map((e) => e.at))
-  return backup.filter((e) => !ids.has(e.id) && !times.has(e.at))
+  const format = typeof data.format === 'number' ? data.format : FORMAT
+  /** Older formats don't have every list; in a newer one a missing list is damage. */
+  const since = (first: number, list: unknown) => (format < first ? [] : list)
+  return {
+    clocks: toList(data.clocks, toEntry, (e) => e.id),
+    schedules: toSchedules(since(2, data.schedules)),
+    dayChanges: toList(since(3, data.dayChanges), toDayChange, (c) => c.day),
+    daysOff: toDaysOff(since(3, data.daysOff)),
+    leaveYears: toList(since(3, data.leaveYears), toLeaveYear, (y) => y.year),
+    leaveLimits: toList(since(3, data.leaveLimits), toLeaveLimit, (l) => l.from),
+  }
 }
 
 /**
- * The schedules to take from a backup: all of them, but only in an app that has
- * none of its own. Mixing two histories would change the hours of past days.
+ * The part of a backup that the app doesn't have yet. What is already saved
+ * wins: the same clock, day or year is never replaced.
  */
-export function schedulesToImport(saved: Schedule[], backup: Schedule[]): Schedule[] {
-  return saved.length === 0 ? backup : []
+export function additionsFrom(backup: Backup, saved: Backup): Backup {
+  const clockIds = new Set(saved.clocks.map((e) => e.id))
+  const times = new Set(saved.clocks.map((e) => e.at))
+  const dayOffIds = new Set(saved.daysOff.map((d) => d.id))
+  const changedDays = new Set(saved.dayChanges.map((c) => c.day))
+  const years = new Set(saved.leaveYears.map((y) => y.year))
+  return {
+    clocks: backup.clocks.filter((e) => !clockIds.has(e.id) && !times.has(e.at)),
+    // Schedules and limits only go into an app that has none of its own. Mixing
+    // two histories would change the hours or balances of the past.
+    schedules: saved.schedules.length === 0 ? backup.schedules : [],
+    leaveLimits: saved.leaveLimits.length === 0 ? backup.leaveLimits : [],
+    dayChanges: backup.dayChanges.filter((c) => !changedDays.has(c.day)),
+    daysOff: backup.daysOff.filter((d) => !dayOffIds.has(d.id) && !findClash(saved.daysOff, d)),
+    leaveYears: backup.leaveYears.filter((y) => !years.has(y.year)),
+  }
 }
 
 function toDuration(ms: number): string {

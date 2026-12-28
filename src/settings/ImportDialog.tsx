@@ -1,46 +1,47 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { allEntries } from '../data/entries'
-import { importBackup } from '../data/importBackup'
-import { savedSchedules } from '../data/schedules'
-import { type Backup, missingFrom, schedulesToImport } from '../domain/backup'
+import { importBackup, savedData } from '../data/backup'
+import { additionsFrom, type Backup } from '../domain/backup'
 import { formatRange, plural, STORAGE_ERROR } from '../ui/format'
 import { ModalDialog } from '../ui/ModalDialog'
 
-interface Added {
-  clocks: number
-  schedules: number
+/** Such as "36 clocks, 2 schedules and 3 days off", leaving out what there is none of. */
+export function describeImport(added: Backup): string {
+  const parts = []
+  const schedules = added.schedules.length + added.dayChanges.length
+  if (added.clocks.length) parts.push(plural(added.clocks.length, 'clock'))
+  if (schedules) parts.push(plural(schedules, 'schedule'))
+  if (added.daysOff.length) {
+    parts.push(`${added.daysOff.length} ${added.daysOff.length === 1 ? 'entry' : 'entries'} of days off`)
+  }
+  if (added.leaveYears.length) parts.push(plural(added.leaveYears.length, 'vacation balance'))
+  if (added.leaveLimits.length) parts.push('the vacation limit')
+  return listFormat.format(parts)
 }
 
-/** Such as "36 clocks and 2 schedules", leaving out what there is none of. */
-export function describeImport({ clocks, schedules }: Added): string {
-  const parts = []
-  if (clocks) parts.push(plural(clocks, 'clock'))
-  if (schedules) parts.push(plural(schedules, 'schedule'))
-  return parts.join(' and ')
-}
+const listFormat = new Intl.ListFormat('en-GB')
 
 interface Props {
   backup: Backup
-  onImported: (added: Added) => void
+  onImported: (added: Backup) => void
   onClose: () => void
 }
 
 /** Shows what a backup would add before anything is saved. */
 export function ImportDialog({ backup, onImported, onClose }: Props) {
-  const saved = useLiveQuery(
-    () => Promise.all([allEntries(), savedSchedules()]).catch(() => null),
-    [],
-  )
+  const saved = useLiveQuery(() => savedData().catch(() => null), [])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
-  const added = saved && missingFrom(saved[0], backup.clocks)
-  const schedules = saved ? schedulesToImport(saved[1], backup.schedules).length : 0
-  const nothing = added?.length === 0 && schedules === 0
-  const savedDays = new Set(saved?.[0].map((e) => e.day))
-  const shared = new Set(added?.map((e) => e.day).filter((day) => savedDays.has(day))).size
-  const present = backup.clocks.length - (added?.length ?? 0)
+  const added = saved && additionsFrom(backup, saved)
+  const summary = added && describeImport(added)
+  const savedDays = new Set(saved?.clocks.map((e) => e.day))
+  const shared = new Set(added?.clocks.map((e) => e.day).filter((day) => savedDays.has(day))).size
+  const present = backup.clocks.length - (added?.clocks.length ?? 0)
+  /** What else the backup has and the app keeps its own version of. */
+  const kept = (['dayChanges', 'daysOff', 'leaveYears'] as const).some(
+    (key) => added && added[key].length < backup[key].length,
+  )
 
   const submit = async () => {
     setSaving(true)
@@ -55,24 +56,31 @@ export function ImportDialog({ backup, onImported, onClose }: Props) {
 
   return (
     <ModalDialog
-      title={nothing ? 'Nothing to import' : 'Import backup'}
-      cancelLabel={nothing ? 'Close' : 'Cancel'}
+      title={summary === '' ? 'Nothing to import' : 'Import backup'}
+      cancelLabel={summary === '' ? 'Close' : 'Cancel'}
       onClose={onClose}
     >
       {added && (
         <div role="status">
-          {added.length > 0 && (
+          {added.clocks.length > 0 && (
             <p className="outcome">
-              {plural(added.length, 'new clock')}, {formatRange(added)}
+              {plural(added.clocks.length, 'new clock')}, {formatRange(added.clocks)}
             </p>
           )}
           {present > 0 && (
             <p className="outcome">{plural(present, 'clock')} already in the app, left as is</p>
           )}
-          {schedules > 0 && <p className="outcome">{plural(schedules, 'schedule')}</p>}
-          {schedules === 0 && backup.schedules.length > 0 && (
+          {added.schedules.length < backup.schedules.length && (
             <p className="outcome">
               This app already has its own schedules, so the ones in the backup are left out.
+            </p>
+          )}
+          {added.leaveLimits.length < backup.leaveLimits.length && (
+            <p className="outcome">This app keeps its own vacation limit.</p>
+          )}
+          {kept && (
+            <p className="outcome">
+              Single days, days off and balances that are already in the app are left as they are.
             </p>
           )}
           {backup.clocks.length === 0 && <p className="outcome">This backup has no clocks in it.</p>}
@@ -87,9 +95,9 @@ export function ImportDialog({ backup, onImported, onClose }: Props) {
       <p className="modal-error" role="alert">
         {saved === null ? STORAGE_ERROR : error}
       </p>
-      {added && !nothing && (
+      {summary && (
         <button type="button" className="primary" disabled={saving} onClick={submit}>
-          Import {describeImport({ clocks: added.length, schedules })}
+          Import {summary}
         </button>
       )}
     </ModalDialog>
