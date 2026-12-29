@@ -17,8 +17,15 @@ export interface Amounts {
   required: number
   /** What counts towards the required time. */
   attended: number
-  /** Clocked outside the scheduled hours. Only for information. */
-  extra: number
+  /** Before the scheduled start and part of `attended`: IT without strict start time. */
+  extraCounted: number
+  // Other time that `attended` leaves out. It is only shown.
+  /** Before the scheduled start. */
+  extraBefore: number
+  /** After the scheduled end, in the default method; the IT method counts it. */
+  extraAfter: number
+  /** On a day without required hours, in the default method; the IT method counts it. */
+  extraDayOff: number
   // The rest splits what the default method deducts; the IT method leaves it at 0.
   late: number
   earlyLeave: number
@@ -43,7 +50,17 @@ export interface PeriodTotal extends Amounts {
   incompleteDays: number
 }
 
-const NONE: Amounts = { required: 0, attended: 0, extra: 0, late: 0, earlyLeave: 0, away: 0 }
+const NONE: Amounts = {
+  required: 0,
+  attended: 0,
+  extraCounted: 0,
+  extraBefore: 0,
+  extraAfter: 0,
+  extraDayOff: 0,
+  late: 0,
+  earlyLeave: 0,
+  away: 0,
+}
 const AMOUNTS = Object.keys(NONE) as (keyof Amounts)[]
 
 interface Span {
@@ -83,18 +100,23 @@ function amountsOf(
   now?: number,
 ): Amounts {
   const clocked = minutes(spans)
-  if (!hours) return { ...NONE, attended: method === 'it' ? clocked : 0, extra: clocked }
+  if (!hours) {
+    return method === 'it' ? { ...NONE, attended: clocked } : { ...NONE, extraDayOff: clocked }
+  }
 
   const start = timeOnWorkday(day, hours.start)!
   const end = timeOnWorkday(day, hours.end)!
   const required = (end - start) / 60_000
   const inside = within(spans, start, end)
   const scheduled = minutes(inside)
-  const amounts = { ...NONE, required, extra: clocked - scheduled }
+  const before = minutes(within(spans, -Infinity, start))
   if (method === 'it') {
-    const counted = strictStart ? minutes(within(spans, start, Infinity)) : clocked
-    return { ...amounts, attended: counted }
+    return strictStart
+      ? { ...NONE, required, attended: clocked - before, extraBefore: before }
+      : { ...NONE, required, attended: clocked, extraCounted: before }
   }
+  const after = clocked - before - scheduled
+  const amounts = { ...NONE, required, extraBefore: before, extraAfter: after }
   const first = inside[0]
   const last = inside.at(-1)
   if (!first || !last) return amounts

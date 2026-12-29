@@ -7,7 +7,7 @@ import { formatHours } from '../schedule/describe'
 import { formatDay } from '../ui/format'
 import { ModalDialog } from '../ui/ModalDialog'
 import { Row } from './Row'
-import { deductions, differenceOf, formatDifference, formatDuration } from './describe'
+import { deductions, differenceOf, extras, formatDifference, formatDuration } from './describe'
 
 interface Props {
   total: DayTotal
@@ -39,7 +39,11 @@ export function DayDialog({ total, data, isToday, onEdit, onClose }: Props) {
               </Row>
             ))}
             <Row label="Difference">{formatDifference(differenceOf(total))}</Row>
-            {total.extra > 0 && <Row label="Extra">{formatDuration(total.extra)}</Row>}
+            {extras(total).map(([label, minutes]) => (
+              <Row key={label} label={label}>
+                {formatDuration(minutes)}
+              </Row>
+            ))}
           </>
         )}
       </dl>

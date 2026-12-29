@@ -5,6 +5,7 @@ import {
   deductions,
   describeRules,
   differenceOf,
+  extras,
   formatDifference,
   formatDuration,
   formatPercent,
@@ -40,7 +41,11 @@ export function PeriodPanel({ id, title, days, rules }: Props) {
         {total.incompleteDays > 0 && (
           <Row label="Days not counted, missing clock">{total.incompleteDays}</Row>
         )}
-        <Row label="Extra">{formatDuration(total.extra)}</Row>
+        {extras(total).map(([label, minutes]) => (
+          <Row key={label} label={label}>
+            {formatDuration(minutes)}
+          </Row>
+        ))}
       </dl>
       <p>{describeRules(rules, days)}</p>
     </section>

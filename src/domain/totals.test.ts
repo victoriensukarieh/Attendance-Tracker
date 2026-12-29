@@ -55,16 +55,20 @@ describe('the IT method', () => {
     expect(on(MONDAY, ['08:20', '12:00', '12:30', '17:00'])).toMatchObject({
       required: 480,
       attended: 490,
-      extra: 60,
+      extraAfter: 0,
       late: 0,
       away: 0,
     })
   })
 
-  it('leaves out early minutes only with strict start time, and shows them as extra', () => {
+  it('counts early minutes only without strict start time, and always shows them as extra', () => {
     const times = ['07:15', '07:30', '07:40', '16:00']
-    expect(on(MONDAY, times)).toMatchObject({ attended: 480, extra: 35 })
-    expect(on(MONDAY, times, { calcRules: [IT] })).toMatchObject({ attended: 515, extra: 35 })
+    expect(on(MONDAY, times)).toMatchObject({ attended: 480, extraBefore: 35, extraCounted: 0 })
+    expect(on(MONDAY, times, { calcRules: [IT] })).toMatchObject({
+      attended: 515,
+      extraBefore: 0,
+      extraCounted: 35,
+    })
   })
 
   it('starts counting at the start of that day’s schedule', () => {
@@ -77,12 +81,12 @@ describe('the IT method', () => {
       week: DEFAULT_WEEK.map((h) => h && { start: '09:00', end: '15:00' }),
     }
     expect(on(MONDAY, ['08:30', '15:00'], { schedules: [FIRST_SCHEDULE, ramadan] })).toMatchObject(
-      { required: 360, attended: 360, extra: 30 },
+      { required: 360, attended: 360, extraBefore: 30 },
     )
   })
 
   it('counts all time on a day that isn’t a working day', () => {
-    expect(on(SATURDAY, ['07:00', '09:00'])).toMatchObject({ required: 0, attended: 120, extra: 120 })
+    expect(on(SATURDAY, ['07:00', '09:00'])).toMatchObject({ required: 0, attended: 120, extraDayOff: 0 })
   })
 })
 
@@ -96,7 +100,8 @@ describe('the default method', () => {
       late: 20,
       away: 30,
       earlyLeave: 0,
-      extra: 60,
+      extraBefore: 0,
+      extraAfter: 60,
     })
   })
 
@@ -105,7 +110,8 @@ describe('the default method', () => {
       attended: 435,
       late: 0,
       earlyLeave: 45,
-      extra: 30,
+      extraBefore: 30,
+      extraAfter: 0,
     })
   })
 
@@ -114,12 +120,12 @@ describe('the default method', () => {
       required: 480,
       attended: 0,
       late: 0,
-      extra: 120,
+      extraAfter: 120,
     })
     expect(on(SATURDAY, ['08:00', '10:00'], { calcRules })).toMatchObject({
       required: 0,
       attended: 0,
-      extra: 120,
+      extraDayOff: 120,
     })
   })
 })
@@ -143,7 +149,7 @@ describe('days off', () => {
     expect(on(MONDAY, ['11:30', '16:00'], { daysOff: [half('morning')] })).toMatchObject({
       required: 240,
       attended: 240,
-      extra: 30,
+      extraBefore: 30,
     })
     const noon = { daysOff: [half('noon')], calcRules: [DEFAULT] }
     expect(on(MONDAY, ['08:00', '11:00'], noon)).toMatchObject({ required: 240, earlyLeave: 60 })
@@ -179,7 +185,6 @@ describe('totals of several days', () => {
     expect(sumOf(days)).toMatchObject({
       required: 3 * 480,
       attended: 540 + 990,
-      extra: 60 + 510,
       missedDays: 1,
       incompleteDays: 1,
     })
