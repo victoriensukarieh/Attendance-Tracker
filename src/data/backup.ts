@@ -5,15 +5,24 @@ import { savedSchedules } from './schedules'
 
 /** Everything the user has saved. */
 export async function savedData(): Promise<Backup> {
-  const [clocks, schedules, dayChanges, daysOff, leaveYears, leaveLimits] = await Promise.all([
+  const [
+    clocks,
+    schedules,
+    dayChanges,
+    daysOff,
+    leaveYears,
+    leaveLimits,
+    calcRules,
+  ] = await Promise.all([
     allEntries(),
     savedSchedules(),
     db.dayChanges.toArray(),
     db.daysOff.toArray(),
     db.leaveYears.toArray(),
     db.leaveLimits.toArray(),
+    db.calcRules.toArray(),
   ])
-  return { clocks, schedules, dayChanges, daysOff, leaveYears, leaveLimits }
+  return { clocks, schedules, dayChanges, daysOff, leaveYears, leaveLimits, calcRules }
 }
 
 /**
@@ -29,6 +38,7 @@ export async function importBackup(backup: Backup): Promise<Backup> {
     await db.daysOff.bulkAdd(added.daysOff)
     await db.leaveYears.bulkAdd(added.leaveYears)
     await db.leaveLimits.bulkAdd(added.leaveLimits)
+    await db.calcRules.bulkAdd(added.calcRules)
     return added
   })
 }

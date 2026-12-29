@@ -46,6 +46,7 @@ const NOTHING: Backup = {
   daysOff: [],
   leaveYears: [],
   leaveLimits: [],
+  calcRules: [],
 }
 
 const ALL: Backup = {
@@ -63,6 +64,10 @@ const ALL: Backup = {
     { year: 2026, days: 19 },
   ],
   leaveLimits: [{ from: 2026, years: 3 }],
+  calcRules: [
+    { from: '2026-03-01', method: 'default', strictStart: false },
+    { from: '2026-06-01', method: 'it', strictStart: false },
+  ],
 }
 
 const problem = (text: string) => {
@@ -104,10 +109,12 @@ describe('importing a backup', () => {
     await db.daysOff.add({ ...ALL.daysOff[1]!, id: 'typed', end: '2026-08-04' })
     await db.leaveYears.add({ year: 2026, days: 21 })
     await db.leaveLimits.add({ from: 2027, years: 1 })
+    await db.calcRules.add({ from: '2027-01-01', method: 'default', strictStart: false })
     const added = await importBackup(ALL)
     expect(added.daysOff).toEqual([ALL.daysOff[0]])
     expect(added.leaveYears).toEqual([ALL.leaveYears[0]])
     expect(added.leaveLimits).toEqual([])
+    expect(added.calcRules).toEqual([])
     expect(await db.leaveYears.get(2026)).toEqual({ year: 2026, days: 21 })
   })
 
@@ -129,11 +136,14 @@ describe('reading a backup', () => {
   })
 
   it('accepts backups from older versions of the app', () => {
-    const { app, clocks, schedules } = JSON.parse(good)
+    const { app, format: _, calcRules: __, ...others } = JSON.parse(good)
+    const { clocks, schedules } = others
     const format1 = JSON.stringify({ app, format: 1, clocks })
     expect(parseBackup(format1)).toEqual({ ...NOTHING, clocks: SAVED })
     const format2 = JSON.stringify({ app, format: 2, clocks, schedules })
     expect(parseBackup(format2)).toEqual({ ...NOTHING, clocks: SAVED, schedules: SCHEDULES })
+    const format3 = JSON.stringify({ app, format: 3, ...others })
+    expect(parseBackup(format3)).toEqual({ ...ALL, calcRules: [] })
   })
 
   it('refuses other files', () => {
@@ -149,7 +159,7 @@ describe('reading a backup', () => {
     expect(problem(good.replace('"id": "b"', '"id": "a"'))).toBe('damaged')
     expect(problem(good.replace('"2026-08-31"', '"2026-06-30"'))).toBe('damaged')
     expect(problem(good.replace('"16:00"', '"07:00"'))).toBe('damaged')
-    for (const list of ['schedules', 'dayChanges', 'daysOff', 'leaveYears', 'leaveLimits']) {
+    for (const list of ['schedules', 'dayChanges', 'daysOff', 'leaveYears', 'leaveLimits', 'calcRules']) {
       expect(problem(good.replace(`"${list}"`, '"other"'))).toBe('damaged')
     }
     expect(problem(good.replace('"noon"', '"evening"'))).toBe('damaged')
@@ -158,7 +168,7 @@ describe('reading a backup', () => {
   })
 
   it('refuses a backup from a newer app', () => {
-    expect(problem(good.replace('"format": 3', '"format": 4'))).toBe('newer-app')
+    expect(problem(good.replace('"format": 4', '"format": 5'))).toBe('newer-app')
   })
 })
 

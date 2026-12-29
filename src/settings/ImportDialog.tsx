@@ -16,6 +16,7 @@ export function describeImport(added: Backup): string {
   }
   if (added.leaveYears.length) parts.push(plural(added.leaveYears.length, 'vacation balance'))
   if (added.leaveLimits.length) parts.push('the vacation limit')
+  if (added.calcRules.length) parts.push('the calculation settings')
   return listFormat.format(parts)
 }
 
@@ -77,6 +78,9 @@ export function ImportDialog({ backup, onImported, onClose }: Props) {
           )}
           {added.leaveLimits.length < backup.leaveLimits.length && (
             <p className="outcome">This app keeps its own vacation limit.</p>
+          )}
+          {added.calcRules.length < backup.calcRules.length && (
+            <p className="outcome">This app keeps its own calculation settings.</p>
           )}
           {kept && (
             <p className="outcome">

@@ -1,6 +1,7 @@
-import { type ClockEntry, toPairs } from '../domain/clock'
-import { type DayKey, toTimeValue } from '../domain/workday'
+import type { ClockEntry } from '../domain/clock'
+import type { DayKey } from '../domain/workday'
 import { formatDay } from '../ui/format'
+import { ClockList } from './ClockList'
 import type { EntryEdit } from './EntryDialog'
 
 interface Props {
@@ -11,14 +12,6 @@ interface Props {
 }
 
 export function DayCard({ day, entries, isToday, onEdit }: Props) {
-  const unmatched = entries.length % 2 === 1
-
-  const clock = (label: 'In' | 'Out', entry: ClockEntry) => (
-    <button type="button" className="clock" onClick={() => onEdit({ day, entry })}>
-      <span>{label}</span> {toTimeValue(entry.at)}
-    </button>
-  )
-
   return (
     <section className="day" aria-labelledby={`day-${day}`}>
       <header>
@@ -32,27 +25,7 @@ export function DayCard({ day, entries, isToday, onEdit }: Props) {
           Add
         </button>
       </header>
-      <ul>
-        {toPairs(entries).map((pair) => (
-          <li key={pair.in.id}>
-            {clock('In', pair.in)}
-            {pair.out ? (
-              clock('Out', pair.out)
-            ) : isToday ? (
-              <p className="clock open">Still clocked in</p>
-            ) : (
-              <button type="button" className="clock missing" onClick={() => onEdit({ day })}>
-                <span>Out</span> Missing
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {unmatched && !isToday && (
-        <p className="day-warning">
-          This day has an odd number of clocks. Add the missing one, or delete an extra one.
-        </p>
-      )}
+      <ClockList day={day} entries={entries} isToday={isToday} onEdit={onEdit} />
     </section>
   )
 }
