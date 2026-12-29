@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { LeaveLimit, LeaveYear } from '../domain/balance'
+import type { CalcRule } from '../domain/calcRule'
 import type { ClockEntry } from '../domain/clock'
 import type { DayChange } from '../domain/dayChange'
 import type { DayOff } from '../domain/dayOff'
@@ -12,6 +13,7 @@ export const db = new Dexie('attendance') as Dexie & {
   daysOff: EntityTable<DayOff, 'id'>
   leaveYears: EntityTable<LeaveYear, 'year'>
   leaveLimits: EntityTable<LeaveLimit, 'from'>
+  calcRules: EntityTable<CalcRule, 'from'>
 }
 
 db.version(1).stores({
@@ -28,4 +30,8 @@ db.version(3).stores({
   daysOff: 'id',
   leaveYears: 'year',
   leaveLimits: 'from',
+})
+
+db.version(4).stores({
+  calcRules: 'from',
 })

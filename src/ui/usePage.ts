@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-const PAGES = ['clock', 'history', 'days-off', 'settings', 'schedule'] as const
+const PAGES = ['clock', 'history', 'totals', 'days-off', 'settings', 'schedule'] as const
 export type Page = (typeof PAGES)[number]
 
 const subscribe = (onChange: () => void) => {

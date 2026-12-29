@@ -1,4 +1,5 @@
 import type { LeaveData, LeaveLimit, LeaveYear } from './balance'
+import type { CalcRule } from './calcRule'
 import { type ClockEntry, inOrder, toPairs } from './clock'
 import type { DayChange } from './dayChange'
 import { areDatesValid, type DayOff, findClash } from './dayOff'
@@ -14,10 +15,10 @@ import { type DayKey, toTimeValue } from './workday'
 const APP = 'attendance-tracker'
 /**
  * Raise this when a change to the format would make older apps misread it.
- * Format 1 had only clocks, format 2 added schedules, and format 3 single days,
- * days off and vacation balances.
+ * Format 1 had only clocks, format 2 added schedules, format 3 single days, days
+ * off and vacation balances, and format 4 how days are calculated.
  */
-const FORMAT = 3
+const FORMAT = 4
 
 /** Why a text can't be imported. */
 export type BackupProblem = 'not-a-backup' | 'damaged' | 'newer-app'
@@ -31,6 +32,7 @@ export class BackupError extends Error {
 /** Everything the app has saved. */
 export interface Backup extends LeaveData {
   clocks: ClockEntry[]
+  calcRules: CalcRule[]
 }
 
 /** The text of a JSON file with everything the app has saved. */
@@ -175,6 +177,14 @@ function toLeaveLimit(value: unknown): LeaveLimit {
   return { from, years: years as number }
 }
 
+function toCalcRule(value: unknown): CalcRule {
+  const { from, method, strictStart } = (value ?? {}) as Record<string, unknown>
+  if (!isDay(from) || typeof strictStart !== 'boolean') throw new BackupError('damaged')
+  if (method === 'it') return { from, method, strictStart }
+  if (method !== 'default' || strictStart) throw new BackupError('damaged')
+  return { from, method, strictStart }
+}
+
 const areUnique = (values: unknown[]) => new Set(values).size === values.length
 
 /** Reads a backup. Throws BackupError unless all of it is readable. */
@@ -198,6 +208,7 @@ export function parseBackup(text: string): Backup {
     daysOff: toDaysOff(since(3, data.daysOff)),
     leaveYears: toList(since(3, data.leaveYears), toLeaveYear, (y) => y.year),
     leaveLimits: toList(since(3, data.leaveLimits), toLeaveLimit, (l) => l.from),
+    calcRules: toList(since(4, data.calcRules), toCalcRule, (r) => r.from),
   }
 }
 
@@ -213,10 +224,11 @@ export function additionsFrom(backup: Backup, saved: Backup): Backup {
   const years = new Set(saved.leaveYears.map((y) => y.year))
   return {
     clocks: backup.clocks.filter((e) => !clockIds.has(e.id) && !times.has(e.at)),
-    // Schedules and limits only go into an app that has none of its own. Mixing
-    // two histories would change the hours or balances of the past.
+    // Schedules, limits and calculation rules only go into an app that has none
+    // of its own. Mixing two histories would change the results of the past.
     schedules: saved.schedules.length === 0 ? backup.schedules : [],
     leaveLimits: saved.leaveLimits.length === 0 ? backup.leaveLimits : [],
+    calcRules: saved.calcRules.length === 0 ? backup.calcRules : [],
     dayChanges: backup.dayChanges.filter((c) => !changedDays.has(c.day)),
     daysOff: backup.daysOff.filter((d) => !dayOffIds.has(d.id) && !findClash(saved.daysOff, d)),
     leaveYears: backup.leaveYears.filter((y) => !years.has(y.year)),

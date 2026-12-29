@@ -10,12 +10,15 @@ import {
   toCsv,
 } from '../domain/backup'
 import { limitIn } from '../domain/balance'
+import { ruleOn } from '../domain/calcRule'
 import { FIRST_SCHEDULE, scheduleOn } from '../domain/schedule'
 import { toDateValue, workdayOf } from '../domain/workday'
 import { formatHours, nameOf } from '../schedule/describe'
-import { formatRange, plural, STORAGE_ERROR } from '../ui/format'
+import { nameOfCalculation } from '../totals/describe'
+import { formatFullDay, formatRange, plural, STORAGE_ERROR } from '../ui/format'
 import { saveFile } from '../ui/saveFile'
 import { useNow } from '../ui/useNow'
+import { CalcRuleDialog } from './CalcRuleDialog'
 import { describeImport, ImportDialog } from './ImportDialog'
 import { LeaveLimitDialog } from './LeaveLimitDialog'
 import { PasteDialog } from './PasteDialog'
@@ -43,6 +46,7 @@ export function SettingsPage() {
   const today = workdayOf(useNow())
   const [backup, setBackup] = useState<Backup | null>(null)
   const [changingLimit, setChangingLimit] = useState(false)
+  const [changingRule, setChangingRule] = useState(false)
   const [pasting, setPasting] = useState(false)
   const [exported, setExported] = useState<Message | null>(null)
   const [imported, setImported] = useState<Message | null>(null)
@@ -54,6 +58,8 @@ export function SettingsPage() {
   const limits = saved?.leaveLimits ?? []
   const limit = limitIn(limits, thisYear)
   const nextLimit = limitIn(limits, thisYear + 1)
+  const rules = saved?.calcRules ?? []
+  const nextRules = rules.filter((r) => r.from > today).sort((a, b) => a.from.localeCompare(b.from))
   const todayChange = saved?.dayChanges.find((c) => c.day === today)
 
   const save = async (kind: 'json' | 'csv') => {
@@ -132,6 +138,19 @@ export function SettingsPage() {
         </svg>
       </a>
 
+      <section className="panel" aria-labelledby="rule-title">
+        <h2 id="rule-title">Calculation</h2>
+        {saved && (
+          <p>
+            {nameOfCalculation(ruleOn(rules, today))}.
+            {nextRules.map((r) => ` From ${formatFullDay(r.from)}: ${nameOfCalculation(r)}.`)}
+          </p>
+        )}
+        <button type="button" disabled={!saved} onClick={() => setChangingRule(true)}>
+          Change
+        </button>
+      </section>
+
       <section className="panel" aria-labelledby="limit-title">
         <h2 id="limit-title">Vacation limit</h2>
         <p>
@@ -153,7 +172,7 @@ export function SettingsPage() {
               (noClocks
                 ? 'No clocks saved in this app yet.'
                 : `${plural(saved.clocks.length, 'clock')} saved in this app, ${formatRange(saved.clocks)}.`)}
-          {!onlyClocks && ' The backup includes your schedules, days off and vacation balances.'}
+          {!onlyClocks && ' The backup includes your schedules, days off, vacation balances and settings.'}
         </p>
         <button type="button" className="primary" disabled={noClocks && onlyClocks} onClick={() => save('json')}>
           Export backup (JSON)
@@ -194,6 +213,9 @@ export function SettingsPage() {
           firstYear={saved.leaveYears.map((y) => y.year).sort((a, b) => a - b)[0]}
           onClose={() => setChangingLimit(false)}
         />
+      )}
+      {saved && changingRule && (
+        <CalcRuleDialog rules={rules} today={today} onClose={() => setChangingRule(false)} />
       )}
       {pasting && <PasteDialog onSubmit={paste} onClose={() => setPasting(false)} />}
       {backup && (
