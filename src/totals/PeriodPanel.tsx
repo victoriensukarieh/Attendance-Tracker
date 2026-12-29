@@ -37,6 +37,9 @@ export function PeriodPanel({ id, title, days, rules }: Props) {
           </Row>
         ))}
         {total.missedDays > 0 && <Row label="Working days without clocks">{total.missedDays}</Row>}
+        {total.incompleteDays > 0 && (
+          <Row label="Days not counted, missing clock">{total.incompleteDays}</Row>
+        )}
         <Row label="Extra">{formatDuration(total.extra)}</Row>
       </dl>
       <p>{describeRules(rules, days)}</p>

@@ -12,12 +12,13 @@ import { deductions, differenceOf, formatDifference, formatDuration } from './de
 interface Props {
   total: DayTotal
   data: TotalsData
+  isToday: boolean
   onEdit: (edit: EntryEdit) => void
   onClose: () => void
 }
 
-/** How one past day was calculated, with its clocks to correct. */
-export function DayDialog({ total, data, onEdit, onClose }: Props) {
+/** How one day was calculated, with its clocks to correct. */
+export function DayDialog({ total, data, isToday, onEdit, onClose }: Props) {
   const { day, clocks, daysOff, state } = total
   return (
     <ModalDialog title={formatDay(day)} cancelLabel="Close" onClose={onClose}>
@@ -42,7 +43,7 @@ export function DayDialog({ total, data, onEdit, onClose }: Props) {
           </>
         )}
       </dl>
-      <ClockList day={day} entries={clocks} isToday={false} onEdit={onEdit} />
+      <ClockList day={day} entries={clocks} isToday={isToday} onEdit={onEdit} />
       {state === 'missed' && (
         <p className="outcome">
           There are no clocks on this day. If you were off, enter it in{' '}

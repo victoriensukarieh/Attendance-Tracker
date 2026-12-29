@@ -3,7 +3,7 @@ import { type ClockEntry, inOrder, toPairs } from './clock'
 import { plannedHoursOn, type WorkPlan } from './dayChange'
 import { type DayOff, otherHalf } from './dayOff'
 import type { DayHours } from './schedule'
-import { type DayKey, shiftDay, timeOnWorkday } from './workday'
+import { type DayKey, shiftDay, timeOnWorkday, workdayOf } from './workday'
 
 /** Everything the totals are calculated from. They are never stored. */
 export interface TotalsData extends WorkPlan {
@@ -33,13 +33,14 @@ export interface DayTotal extends Amounts {
   daysOff: DayOff[]
   /**
    * "incomplete" has a clock without its match, so its amounts are all 0;
-   * "missed" is a working day without any clock.
+   * "missed" is a past working day without any clock.
    */
   state: 'counted' | 'incomplete' | 'missed'
 }
 
 export interface PeriodTotal extends Amounts {
   missedDays: number
+  incompleteDays: number
 }
 
 const NONE: Amounts = { required: 0, attended: 0, extra: 0, late: 0, earlyLeave: 0, away: 0 }
@@ -79,6 +80,7 @@ function amountsOf(
   hours: DayHours | null,
   { method, strictStart }: Omit<CalcRule, 'from'>,
   day: DayKey,
+  now?: number,
 ): Amounts {
   const clocked = minutes(spans)
   if (!hours) return { ...NONE, attended: method === 'it' ? clocked : 0, extra: clocked }
@@ -99,12 +101,15 @@ function amountsOf(
   const late = (first.from - start) / 60_000
   const earlyLeave = (end - last.to) / 60_000
   const away = required - scheduled - late - earlyLeave
-  return { ...amounts, attended: scheduled, late, earlyLeave, away }
+  // Before the end of the schedule, the rest of today may still be worked.
+  const left = now !== undefined && now < end ? 0 : earlyLeave
+  return { ...amounts, attended: scheduled, late, earlyLeave: left, away }
 }
 
 /**
  * Calculates one day. With `now`, for today, a stretch that is still open runs
- * until then; otherwise it makes the day incomplete.
+ * until then; otherwise it makes the day incomplete. All of today's required
+ * time counts from the start of the day.
  */
 export function dayTotal(
   data: TotalsData,
@@ -122,8 +127,8 @@ export function dayTotal(
     from: pair.in.at,
     to: pair.out?.at ?? Math.max(pair.in.at, now ?? 0),
   }))
-  const amounts = amountsOf(spans, hours, ruleOn(data.calcRules, day), day)
-  const missed = clocks.length === 0 && amounts.required > 0
+  const amounts = amountsOf(spans, hours, ruleOn(data.calcRules, day), day, now)
+  const missed = now === undefined && clocks.length === 0 && amounts.required > 0
   return { ...about, ...amounts, state: missed ? 'missed' : 'counted' }
 }
 
@@ -144,26 +149,28 @@ export function firstDay(clocks: ClockEntry[]): DayKey | null {
 
 /**
  * The days that count between two dates, both included: from the first clock
- * until the day before today.
+ * until today, which is calculated as it stands now.
  */
 export function dayTotals(
   data: TotalsData,
   from: DayKey,
   to: DayKey,
-  today: DayKey,
+  now: number,
 ): DayTotal[] {
   const first = firstDay(data.clocks)
   if (!first) return []
+  const today = workdayOf(now)
   const clocks = clocksByDay(data.clocks)
   const totals: DayTotal[] = []
-  for (let day = from > first ? from : first; day <= to && day < today; day = shiftDay(day, 1)) {
-    totals.push(dayTotal(data, day, clocks.get(day) ?? []))
+  for (let day = from > first ? from : first; day <= to && day <= today; day = shiftDay(day, 1)) {
+    totals.push(dayTotal(data, day, clocks.get(day) ?? [], day === today ? now : undefined))
   }
   return totals
 }
 
 export function sumOf(days: DayTotal[]): PeriodTotal {
-  const total = { ...NONE, missedDays: days.filter((d) => d.state === 'missed').length }
+  const count = (state: DayTotal['state']) => days.filter((d) => d.state === state).length
+  const total = { ...NONE, missedDays: count('missed'), incompleteDays: count('incomplete') }
   for (const day of days) for (const key of AMOUNTS) total[key] += day[key]
   return total
 }

@@ -23,18 +23,23 @@ interface Open {
   edit?: EntryEdit
 }
 
-export function TotalsPage() {
+/** The totals of a month. `initialMonth` is the one it opens with, if valid. */
+export function TotalsPage({ initialMonth }: { initialMonth: string }) {
   const now = useNow()
   const today = workdayOf(now)
   const thisMonth = monthOf(today)
-  const [month, setMonth] = useState(thisMonth)
+  const [month, setMonth] = useState(
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth) && initialMonth < thisMonth
+      ? initialMonth
+      : thisMonth,
+  )
   const [open, setOpen] = useState<Open | null>(null)
   const data = useLiveQuery(() => totalsData().catch(() => null), [])
   const clocks = useMemo(() => clocksByDay(data?.clocks ?? []), [data])
   const year = month.slice(0, 4)
   const yearDays = useMemo(
-    () => (data ? dayTotals(data, `${year}-01-01`, `${year}-12-31`, today) : []),
-    [data, year, today],
+    () => (data ? dayTotals(data, `${year}-01-01`, `${year}-12-31`, now) : []),
+    [data, year, now],
   )
   const monthDays = yearDays.filter((d) => monthOf(d.day) === month)
   const incomplete = yearDays.filter((d) => d.state === 'incomplete')
@@ -73,36 +78,29 @@ export function TotalsPage() {
           {incomplete.length > 0 && (
             <IncompleteDays days={incomplete} year={year} onOpen={openDay} />
           )}
-          {month === thisMonth && data.clocks.length > 0 && (
-            <Today total={dayTotal(data, today, clocks.get(today) ?? [], now)} />
-          )}
           {monthDays.length > 0 ? (
             <PeriodPanel
               id="month-total"
-              title={month === thisMonth ? 'This month, without today' : formatMonth(month)}
+              title={month === thisMonth ? 'This month, today included' : formatMonth(month)}
               days={monthDays}
               rules={data.calcRules}
             />
           ) : (
-            <p className="history-note">{explainNothing(data, month, thisMonth)}</p>
+            <p className="history-note">{explainNothing(data, month)}</p>
           )}
-          {yearDays.length > 0 && (
-            <PeriodPanel
-              id="year-total"
-              title={year === today.slice(0, 4) ? `${year}, without today` : year}
-              days={yearDays}
-              rules={data.calcRules}
-            />
-          )}
-          <DayList days={monthDays} onOpen={openDay} />
+          <a className="add-clock" href={`#year/${year}`}>
+            Whole year {year}
+          </a>
+          <DayList days={monthDays} today={today} onOpen={openDay} />
         </>
       )}
 
       {data && open && !open.edit && (
         <DayDialog
           key={open.day}
-          total={dayTotal(data, open.day, clocks.get(open.day) ?? [])}
+          total={dayTotal(data, open.day, clocks.get(open.day) ?? [], open.day === today ? now : undefined)}
           data={data}
+          isToday={open.day === today}
           onEdit={(edit) => setOpen({ day: open.day, edit })}
           onClose={() => setOpen(null)}
         />
@@ -120,22 +118,11 @@ export function TotalsPage() {
 }
 
 /** Why a month has no totals. */
-function explainNothing(data: TotalsData, month: MonthKey, thisMonth: MonthKey): string {
+function explainNothing(data: TotalsData, month: MonthKey): string {
   const first = firstDay(data.clocks)
   if (!first) return 'Totals start from your first clock.'
   if (month < monthOf(first)) return `Totals start on ${formatFullDay(first)}, your first clock.`
-  return month === thisMonth
-    ? 'Today joins the totals of this month tomorrow.'
-    : `Nothing to count in ${formatMonth(month)}.`
-}
-
-function Today({ total }: { total: DayTotal }) {
-  return (
-    <section className="panel" aria-labelledby="today-title">
-      <h2 id="today-title">Today so far</h2>
-      <p>{describeDay(total) || 'Nothing required'}. It joins the totals tomorrow.</p>
-    </section>
-  )
+  return `Nothing to count in ${formatMonth(month)}.`
 }
 
 interface ListProps {
@@ -159,7 +146,7 @@ function IncompleteDays({ days, year, onOpen }: ListProps & { year: string }) {
   )
 }
 
-function DayList({ days, onOpen }: ListProps) {
+function DayList({ days, today, onOpen }: ListProps & { today: DayKey }) {
   // Weekends and the like only show when something happened on them.
   const shown = days
     .filter((d) => d.required > 0 || d.clocks.length > 0 || d.daysOff.length > 0)
@@ -169,12 +156,13 @@ function DayList({ days, onOpen }: ListProps) {
       {shown.map((total) => (
         <li key={total.day}>
           <button type="button" onClick={() => onOpen(total.day)}>
-            <strong>{formatDay(total.day)}</strong>
+            <strong>{total.day === today ? 'Today' : formatDay(total.day)}</strong>
             <span className="amount">
               {total.state !== 'incomplete' && formatDifference(differenceOf(total))}
             </span>
             <span className="dates" data-warning={total.state === 'incomplete' || undefined}>
               {describeDay(total)}
+              {total.day === today && total.clocks.length % 2 === 1 && ', still clocked in'}
             </span>
           </button>
         </li>
