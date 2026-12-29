@@ -4,6 +4,7 @@ import { DaysOffPage } from './leave/DaysOffPage'
 import { SchedulePage } from './schedule/SchedulePage'
 import { SettingsPage } from './settings/SettingsPage'
 import { TotalsPage } from './totals/TotalsPage'
+import { YearPage } from './totals/YearPage'
 import { type Page, usePage } from './ui/usePage'
 
 const TABS: { page: Page; label: string }[] = [
@@ -15,13 +16,14 @@ const TABS: { page: Page; label: string }[] = [
 ]
 
 export function App() {
-  const page = usePage()
-  const tab = page === 'schedule' ? 'settings' : page
+  const { page, detail } = usePage()
+  const tab = page === 'schedule' ? 'settings' : page === 'year' ? 'totals' : page
   return (
     <>
       {page === 'clock' && <ClockPage />}
       {page === 'history' && <HistoryPage />}
-      {page === 'totals' && <TotalsPage />}
+      {page === 'totals' && <TotalsPage key={detail} initialMonth={detail} />}
+      {page === 'year' && <YearPage key={detail} initialYear={detail} />}
       {page === 'days-off' && <DaysOffPage />}
       {page === 'settings' && <SettingsPage />}
       {page === 'schedule' && <SchedulePage />}

@@ -48,6 +48,12 @@ export function describeDay(total: DayTotal): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+/** One line about several days, such as "118h of 120h, 5h extra". */
+export function describeSum({ required, attended, extra }: Amounts): string {
+  const text = `${formatDuration(attended)} of ${formatDuration(required)}`
+  return extra > 0 ? `${text}, ${formatDuration(extra)} extra` : text
+}
+
 export function nameOfCalculation({ method, strictStart }: Omit<CalcRule, 'from'>): string {
   if (method === 'default') return 'Default method'
   return `IT method, strict start time ${strictStart ? 'on' : 'off'}`

@@ -165,8 +165,11 @@ describe('totals of several days', () => {
     ],
   })
 
-  it('runs from the first clock until yesterday, and leaves out incomplete days', () => {
-    const days = dayTotals(saved, '2026-12-01', '2026-12-31', '2026-12-18')
+  // Early on the 18th, which still belongs to the 17th.
+  const now = timeOnWorkday('2026-12-17', '00:45')!
+
+  it('runs from the first clock until today, and leaves out incomplete days', () => {
+    const days = dayTotals(saved, '2026-12-01', '2026-12-31', now)
     expect(days.map((d) => [d.day, d.state])).toEqual([
       ['2026-12-14', 'counted'],
       ['2026-12-15', 'incomplete'],
@@ -178,24 +181,42 @@ describe('totals of several days', () => {
       attended: 540 + 990,
       extra: 60 + 510,
       missedDays: 1,
+      incompleteDays: 1,
     })
   })
 
   it('has none before the first clock', () => {
-    expect(dayTotals(saved, '2026-11-01', '2026-11-30', '2026-12-18')).toEqual([])
-    expect(dayTotals(data(), '2026-12-01', '2026-12-31', '2026-12-18')).toEqual([])
+    expect(dayTotals(saved, '2026-11-01', '2026-11-30', now)).toEqual([])
+    expect(dayTotals(data(), '2026-12-01', '2026-12-31', now)).toEqual([])
   })
 
   it('counts an open stretch until now, for today only', () => {
     const open = clocks(MONDAY, '08:00')
     const now = timeOnWorkday(MONDAY, '10:30')!
+    expect(dayTotals(data({ clocks: open }), MONDAY, MONDAY, now)).toMatchObject([
+      { required: 480, attended: 150 },
+    ])
     expect(dayTotal(data(), MONDAY, open, now)).toMatchObject({ attended: 150, state: 'counted' })
     expect(dayTotal(data(), MONDAY, open).state).toBe('incomplete')
   })
 
+  it('requires the whole of today from its start, without calling it missed', () => {
+    const now = timeOnWorkday('2026-12-16', '06:00')!
+    const days = dayTotals(saved, '2026-12-16', '2026-12-31', now)
+    expect(days).toMatchObject([{ day: '2026-12-16', required: 480, attended: 0, state: 'counted' }])
+  })
+
+  it('calls the rest of today an early leave only after the schedule ends', () => {
+    const rules = data({ calcRules: [DEFAULT] })
+    const morning = clocks(MONDAY, '08:20', '10:00', '10:30', '12:00')
+    const at = (time: string) => dayTotal(rules, MONDAY, morning, timeOnWorkday(MONDAY, time)!)
+    expect(at('13:00')).toMatchObject({ attended: 190, late: 20, away: 30, earlyLeave: 0 })
+    expect(at('16:00')).toMatchObject({ attended: 190, late: 20, away: 30, earlyLeave: 240 })
+  })
+
   it('calculates each day by the rule of its date', () => {
     const calcRules = [{ ...DEFAULT, from: '2026-12-17' }]
-    const days = dayTotals({ ...saved, calcRules }, '2026-12-14', '2026-12-17', '2026-12-18')
+    const days = dayTotals({ ...saved, calcRules }, '2026-12-14', '2026-12-17', now)
     expect(days.map((d) => d.attended)).toEqual([540, 0, 0, 480])
   })
 })
