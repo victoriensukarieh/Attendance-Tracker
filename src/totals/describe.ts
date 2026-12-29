@@ -35,23 +35,36 @@ export function deductions({ late, earlyLeave, away }: Amounts): [string, number
   return all.filter(([, minutes]) => minutes > 0)
 }
 
-/** One line about a day, such as "7h 40m of 8h, 1h extra". */
+/** Extra time by name, saying whether the totals include it, without what is zero. */
+export function extras(amounts: Amounts): [string, number][] {
+  const all: [string, number][] = [
+    ['Extra before start (in totals)', amounts.extraCounted],
+    ['Extra before start (not in totals)', amounts.extraBefore],
+    ['Extra after end (not in totals)', amounts.extraAfter],
+    ['Extra on days off (not in totals)', amounts.extraDayOff],
+  ]
+  return all.filter(([, minutes]) => minutes > 0)
+}
+
+/** Such as "25m extra before start (not in totals)". */
+const describeExtras = (amounts: Amounts): string[] =>
+  extras(amounts).map(([label, minutes]) => `${formatDuration(minutes)} ${label.toLowerCase()}`)
+
+/** One line about a day, such as "7h 40m of 8h, 1h extra after end (not in totals)". */
 export function describeDay(total: DayTotal): string {
-  const { required, attended, extra, daysOff, state } = total
+  const { required, attended, daysOff, state } = total
   const parts = daysOff.map(nameOfDayOff)
   if (state === 'incomplete') parts.push('missing clock, not counted')
   else if (state === 'missed') parts.push('no clocks')
   else if (required > 0) parts.push(`${formatDuration(attended)} of ${formatDuration(required)}`)
   else if (attended > 0) parts.push(`${formatDuration(attended)} attended`)
-  if (extra > 0) parts.push(`${formatDuration(extra)} extra`)
-  const text = parts.join(', ')
+  const text = [...parts, ...describeExtras(total)].join(', ')
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** One line about several days, such as "118h of 120h, 5h extra". */
-export function describeSum({ required, attended, extra }: Amounts): string {
-  const text = `${formatDuration(attended)} of ${formatDuration(required)}`
-  return extra > 0 ? `${text}, ${formatDuration(extra)} extra` : text
+/** One line about several days, such as "118h of 120h". */
+export function describeSum({ required, attended }: Amounts): string {
+  return `${formatDuration(attended)} of ${formatDuration(required)}`
 }
 
 export function nameOfCalculation({ method, strictStart }: Omit<CalcRule, 'from'>): string {
