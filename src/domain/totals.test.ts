@@ -61,13 +61,13 @@ describe('the IT method', () => {
     })
   })
 
-  it('counts early minutes only without strict start time, and always shows them as extra', () => {
+  it('counts early minutes only without strict start time, and tells what it left out', () => {
     const times = ['07:15', '07:30', '07:40', '16:00']
-    expect(on(MONDAY, times)).toMatchObject({ attended: 480, extraBefore: 35, extraCounted: 0 })
+    expect(on(MONDAY, times)).toMatchObject({ attended: 480, leftOut: 35, extraBefore: 0 })
     expect(on(MONDAY, times, { calcRules: [IT] })).toMatchObject({
       attended: 515,
+      leftOut: 0,
       extraBefore: 0,
-      extraCounted: 35,
     })
   })
 
@@ -81,7 +81,7 @@ describe('the IT method', () => {
       week: DEFAULT_WEEK.map((h) => h && { start: '09:00', end: '15:00' }),
     }
     expect(on(MONDAY, ['08:30', '15:00'], { schedules: [FIRST_SCHEDULE, ramadan] })).toMatchObject(
-      { required: 360, attended: 360, extraBefore: 30 },
+      { required: 360, attended: 360, leftOut: 30 },
     )
   })
 
@@ -149,7 +149,7 @@ describe('days off', () => {
     expect(on(MONDAY, ['11:30', '16:00'], { daysOff: [half('morning')] })).toMatchObject({
       required: 240,
       attended: 240,
-      extraBefore: 30,
+      leftOut: 30,
     })
     const noon = { daysOff: [half('noon')], calcRules: [DEFAULT] }
     expect(on(MONDAY, ['08:00', '11:00'], noon)).toMatchObject({ required: 240, earlyLeave: 60 })

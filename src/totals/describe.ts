@@ -35,10 +35,9 @@ export function deductions({ late, earlyLeave, away }: Amounts): [string, number
   return all.filter(([, minutes]) => minutes > 0)
 }
 
-/** Extra time by name, saying whether the totals include it, without what is zero. */
+/** The extra time of the default method, by name and without what is zero. */
 export function extras(amounts: Amounts): [string, number][] {
   const all: [string, number][] = [
-    ['Extra before start (in totals)', amounts.extraCounted],
     ['Extra before start (not in totals)', amounts.extraBefore],
     ['Extra after end (not in totals)', amounts.extraAfter],
     ['Extra on days off (not in totals)', amounts.extraDayOff],
@@ -46,9 +45,10 @@ export function extras(amounts: Amounts): [string, number][] {
   return all.filter(([, minutes]) => minutes > 0)
 }
 
-/** Such as "25m extra before start (not in totals)". */
-const describeExtras = (amounts: Amounts): string[] =>
-  extras(amounts).map(([label, minutes]) => `${formatDuration(minutes)} ${label.toLowerCase()}`)
+/** What strict start time left out, or undefined when that is nothing. */
+export function describeLeftOut({ leftOut }: Amounts): string | undefined {
+  return leftOut > 0 ? `${formatDuration(leftOut)} extra before start not calculated` : undefined
+}
 
 /** One line about a day, such as "7h 40m of 8h, 1h extra after end (not in totals)". */
 export function describeDay(total: DayTotal): string {
@@ -58,7 +58,12 @@ export function describeDay(total: DayTotal): string {
   else if (state === 'missed') parts.push('no clocks')
   else if (required > 0) parts.push(`${formatDuration(attended)} of ${formatDuration(required)}`)
   else if (attended > 0) parts.push(`${formatDuration(attended)} attended`)
-  const text = [...parts, ...describeExtras(total)].join(', ')
+  const leftOut = describeLeftOut(total)
+  if (leftOut) parts.push(leftOut)
+  for (const [label, minutes] of extras(total)) {
+    parts.push(`${formatDuration(minutes)} ${label.toLowerCase()}`)
+  }
+  const text = parts.join(', ')
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
