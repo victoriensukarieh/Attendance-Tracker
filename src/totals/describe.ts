@@ -1,4 +1,4 @@
-import { type Calculation, type CalcRule, ruleOn, sameCalculation } from '../domain/calcRule'
+import { type CalcRule, ruleOn, sameCalculation } from '../domain/calcRule'
 import type { Amounts, DayTotal } from '../domain/totals'
 import { nameOfDayOff } from '../leave/describe'
 import { formatFullDay } from '../ui/format'
@@ -18,12 +18,11 @@ export function formatDifference(minutes: number): string {
   return `${sign}${formatDuration(minutes)}`
 }
 
-/** What was calculated beyond the required time; negative when some is missing. */
-export const extraCalculated = ({ calculated, required }: Amounts) => calculated - required
+export const differenceOf = ({ attended, required }: Amounts) => attended - required
 
-/** Part of the required time, rounded down, so that 100% always means that nothing is missing. */
-export function formatPercent(minutes: number, required: number): string {
-  return required === 0 ? '–' : `${Math.floor((minutes * 1000) / required) / 10}%`
+/** Rounded down, so that 100% always means that nothing is missing. */
+export function formatPercent({ attended, required }: Amounts): string {
+  return required === 0 ? '–' : `${Math.floor((attended * 1000) / required) / 10}%`
 }
 
 /** What the default method deducts, by name and without what is zero. */
@@ -36,62 +35,39 @@ export function deductions({ late, earlyLeave, away }: Amounts): [string, number
   return all.filter(([, minutes]) => minutes > 0)
 }
 
-export interface Extra {
-  label: string
-  minutes: number
-  /** How much of it isn't calculated and why, when that is so. */
-  note?: string
-}
-
-type ExtraKey = 'extraBefore' | 'extraAfter' | 'extraDayOff'
-
-/** Whether a day's rule leaves this extra time out of what is calculated. */
-const isLeftOut = (key: ExtraKey, { method, strictStart }: Calculation) =>
-  method === 'default' || (key === 'extraBefore' && strictStart)
-
-function extraOf(days: DayTotal[], key: ExtraKey, label: string): Extra {
-  const sum = (list: DayTotal[]) => list.reduce((total, day) => total + day[key], 0)
-  const minutes = sum(days)
-  const leftOut = days.filter((d) => d[key] > 0 && isLeftOut(key, d.calculation))
-  if (leftOut.length === 0) return { label, minutes }
-  const reasons = new Set(
-    leftOut.map((d) => (d.calculation.method === 'it' ? 'strict start time' : 'default method')),
-  )
-  const amount = sum(leftOut)
-  const what = amount === minutes ? 'Not calculated' : `${formatDuration(amount)} not calculated`
-  return { label, minutes, note: `${what} (${[...reasons].join(', ')})` }
-}
-
-/** The time outside the schedule of one or more days. */
-export function extrasOf(days: DayTotal[]): Extra[] {
-  const dayOff = extraOf(days, 'extraDayOff', 'Extra on days off')
-  return [
-    extraOf(days, 'extraBefore', 'Extra before'),
-    extraOf(days, 'extraAfter', 'Extra after'),
-    ...(dayOff.minutes > 0 ? [dayOff] : []),
+/** Extra time by name, saying whether the totals include it, without what is zero. */
+export function extras(amounts: Amounts): [string, number][] {
+  const all: [string, number][] = [
+    ['Extra before start (in totals)', amounts.extraCounted],
+    ['Extra before start (not in totals)', amounts.extraBefore],
+    ['Extra after end (not in totals)', amounts.extraAfter],
+    ['Extra on days off (not in totals)', amounts.extraDayOff],
   ]
+  return all.filter(([, minutes]) => minutes > 0)
 }
 
-/** Such as "8h 25m of 8h, 8h 10m calculated", or without the end when all of it is. */
-export function describeSum({ required, attended, calculated }: Amounts): string {
-  const text =
-    required > 0
-      ? `${formatDuration(attended)} of ${formatDuration(required)}`
-      : `${formatDuration(attended)} attended`
-  return calculated === attended ? text : `${text}, ${formatDuration(calculated)} calculated`
-}
+/** Such as "25m extra before start (not in totals)". */
+const describeExtras = (amounts: Amounts): string[] =>
+  extras(amounts).map(([label, minutes]) => `${formatDuration(minutes)} ${label.toLowerCase()}`)
 
-/** One line about a day. */
+/** One line about a day, such as "7h 40m of 8h, 1h extra after end (not in totals)". */
 export function describeDay(total: DayTotal): string {
-  const parts = total.daysOff.map(nameOfDayOff)
-  if (total.state === 'incomplete') parts.push('missing clock, not counted')
-  else if (total.state === 'missed') parts.push('no clocks')
-  else if (total.required > 0 || total.attended > 0) parts.push(describeSum(total))
-  const text = parts.join(', ')
+  const { required, attended, daysOff, state } = total
+  const parts = daysOff.map(nameOfDayOff)
+  if (state === 'incomplete') parts.push('missing clock, not counted')
+  else if (state === 'missed') parts.push('no clocks')
+  else if (required > 0) parts.push(`${formatDuration(attended)} of ${formatDuration(required)}`)
+  else if (attended > 0) parts.push(`${formatDuration(attended)} attended`)
+  const text = [...parts, ...describeExtras(total)].join(', ')
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-export function nameOfCalculation({ method, strictStart }: Calculation): string {
+/** One line about several days, such as "118h of 120h". */
+export function describeSum({ required, attended }: Amounts): string {
+  return `${formatDuration(attended)} of ${formatDuration(required)}`
+}
+
+export function nameOfCalculation({ method, strictStart }: Omit<CalcRule, 'from'>): string {
   if (method === 'default') return 'Default method'
   return `IT method, strict start time ${strictStart ? 'on' : 'off'}`
 }

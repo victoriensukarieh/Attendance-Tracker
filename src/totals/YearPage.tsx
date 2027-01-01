@@ -5,7 +5,7 @@ import { type DayTotal, dayTotals, firstDay, sumOf } from '../domain/totals'
 import { monthOf, workdayOf } from '../domain/workday'
 import { formatFullDay, formatMonth, STORAGE_ERROR } from '../ui/format'
 import { useNow } from '../ui/useNow'
-import { describeSum, extraCalculated, formatDifference } from './describe'
+import { describeSum, differenceOf, formatDifference } from './describe'
 import { PeriodPanel } from './PeriodPanel'
 
 /** The totals of a whole year. `initialYear` is the one it opens with, if valid. */
@@ -90,7 +90,7 @@ function MonthList({ days }: { days: DayTotal[] }) {
           <li key={month}>
             <a href={`#totals/${month}`}>
               <strong>{formatMonth(month)}</strong>
-              <span className="amount">{formatDifference(extraCalculated(total))}</span>
+              <span className="amount">{formatDifference(differenceOf(total))}</span>
               <span className="dates">{describeSum(total)}</span>
             </a>
           </li>

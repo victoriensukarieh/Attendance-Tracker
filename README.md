@@ -4,10 +4,10 @@ A personal app for logging work hours from a phone: slide to clock in, slide to 
 
 Totals are calculated on the spot, never stored, by one of two methods:
 
-- **IT**: all attended time counts, so a late arrival can be made up by staying later. With *strict start time* on, time before the scheduled start doesn't count.
+- **IT**: attended time minus required time, so a late arrival can be made up by staying later. With *strict start time* on, time before the scheduled start doesn't count.
 - **Default**: late arrival, early leave and time away during the scheduled hours are deducted, whatever is worked outside them.
 
-Attended is all clocked time. Time before the scheduled start and after its end are also shown on their own, with a note when the method leaves them out. Extra calculated is the time that counts minus the required time. A change of method applies from a date on.
+Time before the scheduled start is shown as extra, and counts only in the IT method with strict start time off. The default method also shows time after the end and work on days off as extra, without counting it. A change of method applies from a date on.
 
 It is a web app that installs on the Home Screen (iPhone or Android), opens full screen and works offline. Clock times are stored only on the device that recorded them. The settings page exports them to a backup file (JSON) that another copy of the app can import, or to a CSV file for a spreadsheet.
 

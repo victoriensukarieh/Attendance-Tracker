@@ -17,7 +17,7 @@ export interface CalcRule {
   strictStart: boolean
 }
 
-export type Calculation = Omit<CalcRule, 'from'>
+type Calculation = Omit<CalcRule, 'from'>
 
 /** In effect before the first rule. */
 export const FIRST_CALCULATION: Calculation = { method: 'it', strictStart: true }

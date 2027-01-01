@@ -14,7 +14,7 @@ import { EntryDialog, type EntryEdit } from '../history/EntryDialog'
 import { formatDay, formatFullDay, formatMonth, plural, STORAGE_ERROR } from '../ui/format'
 import { useNow } from '../ui/useNow'
 import { DayDialog } from './DayDialog'
-import { describeDay, extraCalculated, formatDifference } from './describe'
+import { describeDay, differenceOf, formatDifference } from './describe'
 import { PeriodPanel } from './PeriodPanel'
 
 /** The open day, and the clock being changed or added on it. */
@@ -158,7 +158,7 @@ function DayList({ days, today, onOpen }: ListProps & { today: DayKey }) {
           <button type="button" onClick={() => onOpen(total.day)}>
             <strong>{total.day === today ? 'Today' : formatDay(total.day)}</strong>
             <span className="amount">
-              {total.state !== 'incomplete' && formatDifference(extraCalculated(total))}
+              {total.state !== 'incomplete' && formatDifference(differenceOf(total))}
             </span>
             <span className="dates" data-warning={total.state === 'incomplete' || undefined}>
               {describeDay(total)}

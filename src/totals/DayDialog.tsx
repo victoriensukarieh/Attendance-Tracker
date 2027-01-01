@@ -6,8 +6,8 @@ import { nameOfDayOff } from '../leave/describe'
 import { formatHours } from '../schedule/describe'
 import { formatDay } from '../ui/format'
 import { ModalDialog } from '../ui/ModalDialog'
-import { AmountRows } from './AmountRows'
 import { Row } from './Row'
+import { deductions, differenceOf, extras, formatDifference, formatDuration } from './describe'
 
 interface Props {
   total: DayTotal
@@ -29,7 +29,23 @@ export function DayDialog({ total, data, isToday, onEdit, onClose }: Props) {
             {nameOfDayOff(entry)}
           </Row>
         ))}
-        {state !== 'incomplete' && <AmountRows days={[total]} />}
+        {state !== 'incomplete' && (
+          <>
+            <Row label="Required">{formatDuration(total.required)}</Row>
+            <Row label="Attended">{formatDuration(total.attended)}</Row>
+            {deductions(total).map(([label, minutes]) => (
+              <Row key={label} label={label}>
+                {formatDuration(minutes)}
+              </Row>
+            ))}
+            <Row label="Difference">{formatDifference(differenceOf(total))}</Row>
+            {extras(total).map(([label, minutes]) => (
+              <Row key={label} label={label}>
+                {formatDuration(minutes)}
+              </Row>
+            ))}
+          </>
+        )}
       </dl>
       <ClockList day={day} entries={clocks} isToday={isToday} onEdit={onEdit} />
       {state === 'missed' && (
