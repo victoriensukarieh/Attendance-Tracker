@@ -758,6 +758,17 @@ button.clock {
   font-weight: 400;
 }
 
+.week small {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--sheet-soft);
+  font-size: 0.8125rem;
+}
+
+.week [data-negative] {
+  color: var(--error);
+}
+
 .modal .week dt {
   text-align: left;
 }

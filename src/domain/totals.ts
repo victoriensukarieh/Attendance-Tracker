@@ -17,14 +17,14 @@ export interface Amounts {
   required: number
   /** What counts towards the required time. */
   attended: number
-  /** Before the scheduled start and part of `attended`: IT without strict start time. */
-  extraCounted: number
-  // Other time that `attended` leaves out. It is only shown.
+  /** Time before the scheduled start that strict start time leaves out of `attended`. */
+  leftOut: number
+  // Extra time that the default method leaves out of `attended`. The IT method counts it.
   /** Before the scheduled start. */
   extraBefore: number
-  /** After the scheduled end, in the default method; the IT method counts it. */
+  /** After the scheduled end. */
   extraAfter: number
-  /** On a day without required hours, in the default method; the IT method counts it. */
+  /** On a day without required hours. */
   extraDayOff: number
   // The rest splits what the default method deducts; the IT method leaves it at 0.
   late: number
@@ -53,7 +53,7 @@ export interface PeriodTotal extends Amounts {
 const NONE: Amounts = {
   required: 0,
   attended: 0,
-  extraCounted: 0,
+  leftOut: 0,
   extraBefore: 0,
   extraAfter: 0,
   extraDayOff: 0,
@@ -111,9 +111,8 @@ function amountsOf(
   const scheduled = minutes(inside)
   const before = minutes(within(spans, -Infinity, start))
   if (method === 'it') {
-    return strictStart
-      ? { ...NONE, required, attended: clocked - before, extraBefore: before }
-      : { ...NONE, required, attended: clocked, extraCounted: before }
+    const leftOut = strictStart ? before : 0
+    return { ...NONE, required, attended: clocked - leftOut, leftOut }
   }
   const after = clocked - before - scheduled
   const amounts = { ...NONE, required, extraBefore: before, extraAfter: after }
