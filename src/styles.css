@@ -758,6 +758,42 @@ button.clock {
   font-weight: 400;
 }
 
+.week small {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--sheet-soft);
+  font-size: 0.8125rem;
+}
+
+.week [data-negative] {
+  color: var(--error);
+}
+
+.percentages {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.percentages > div {
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--field);
+}
+
+.percentages dt {
+  color: var(--sheet-soft);
+  font-size: 0.9375rem;
+}
+
+.percentages dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .modal .week dt {
   text-align: left;
 }

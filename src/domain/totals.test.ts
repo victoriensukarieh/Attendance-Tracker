@@ -55,7 +55,8 @@ describe('the IT method', () => {
     expect(on(MONDAY, ['08:20', '12:00', '12:30', '17:00'])).toMatchObject({
       required: 480,
       attended: 490,
-      extraAfter: 0,
+      calculated: 490,
+      extraAfter: 60,
       late: 0,
       away: 0,
     })
@@ -63,11 +64,11 @@ describe('the IT method', () => {
 
   it('counts early minutes only without strict start time, and always shows them as extra', () => {
     const times = ['07:15', '07:30', '07:40', '16:00']
-    expect(on(MONDAY, times)).toMatchObject({ attended: 480, extraBefore: 35, extraCounted: 0 })
+    expect(on(MONDAY, times)).toMatchObject({ attended: 515, calculated: 480, extraBefore: 35 })
     expect(on(MONDAY, times, { calcRules: [IT] })).toMatchObject({
       attended: 515,
-      extraBefore: 0,
-      extraCounted: 35,
+      calculated: 515,
+      extraBefore: 35,
     })
   })
 
@@ -81,12 +82,12 @@ describe('the IT method', () => {
       week: DEFAULT_WEEK.map((h) => h && { start: '09:00', end: '15:00' }),
     }
     expect(on(MONDAY, ['08:30', '15:00'], { schedules: [FIRST_SCHEDULE, ramadan] })).toMatchObject(
-      { required: 360, attended: 360, extraBefore: 30 },
+      { required: 360, calculated: 360, extraBefore: 30 },
     )
   })
 
   it('counts all time on a day that isn’t a working day', () => {
-    expect(on(SATURDAY, ['07:00', '09:00'])).toMatchObject({ required: 0, attended: 120, extraDayOff: 0 })
+    expect(on(SATURDAY, ['07:00', '09:00'])).toMatchObject({ required: 0, calculated: 120, extraDayOff: 120 })
   })
 })
 
@@ -96,7 +97,8 @@ describe('the default method', () => {
   it('deducts lateness and gaps, whatever comes after the end', () => {
     expect(on(MONDAY, ['08:20', '12:00', '12:30', '17:00'], { calcRules })).toMatchObject({
       required: 480,
-      attended: 430,
+      attended: 490,
+      calculated: 430,
       late: 20,
       away: 30,
       earlyLeave: 0,
@@ -107,7 +109,7 @@ describe('the default method', () => {
 
   it('deducts an early leave, and keeps early minutes as extra', () => {
     expect(on(MONDAY, ['07:30', '15:15'], { calcRules })).toMatchObject({
-      attended: 435,
+      calculated: 435,
       late: 0,
       earlyLeave: 45,
       extraBefore: 30,
@@ -118,13 +120,13 @@ describe('the default method', () => {
   it('counts nothing when all the time is outside the schedule', () => {
     expect(on(MONDAY, ['17:00', '19:00'], { calcRules })).toMatchObject({
       required: 480,
-      attended: 0,
+      calculated: 0,
       late: 0,
       extraAfter: 120,
     })
     expect(on(SATURDAY, ['08:00', '10:00'], { calcRules })).toMatchObject({
       required: 0,
-      attended: 0,
+      calculated: 0,
       extraDayOff: 120,
     })
   })
@@ -148,7 +150,7 @@ describe('days off', () => {
   it('requires the other half on a half day', () => {
     expect(on(MONDAY, ['11:30', '16:00'], { daysOff: [half('morning')] })).toMatchObject({
       required: 240,
-      attended: 240,
+      calculated: 240,
       extraBefore: 30,
     })
     const noon = { daysOff: [half('noon')], calcRules: [DEFAULT] }
@@ -184,7 +186,7 @@ describe('totals of several days', () => {
     ])
     expect(sumOf(days)).toMatchObject({
       required: 3 * 480,
-      attended: 540 + 990,
+      calculated: 540 + 990,
       missedDays: 1,
       incompleteDays: 1,
     })
@@ -199,30 +201,30 @@ describe('totals of several days', () => {
     const open = clocks(MONDAY, '08:00')
     const now = timeOnWorkday(MONDAY, '10:30')!
     expect(dayTotals(data({ clocks: open }), MONDAY, MONDAY, now)).toMatchObject([
-      { required: 480, attended: 150 },
+      { required: 480, calculated: 150 },
     ])
-    expect(dayTotal(data(), MONDAY, open, now)).toMatchObject({ attended: 150, state: 'counted' })
+    expect(dayTotal(data(), MONDAY, open, now)).toMatchObject({ calculated: 150, state: 'counted' })
     expect(dayTotal(data(), MONDAY, open).state).toBe('incomplete')
   })
 
   it('requires the whole of today from its start, without calling it missed', () => {
     const now = timeOnWorkday('2026-12-16', '06:00')!
     const days = dayTotals(saved, '2026-12-16', '2026-12-31', now)
-    expect(days).toMatchObject([{ day: '2026-12-16', required: 480, attended: 0, state: 'counted' }])
+    expect(days).toMatchObject([{ day: '2026-12-16', required: 480, calculated: 0, state: 'counted' }])
   })
 
   it('calls the rest of today an early leave only after the schedule ends', () => {
     const rules = data({ calcRules: [DEFAULT] })
     const morning = clocks(MONDAY, '08:20', '10:00', '10:30', '12:00')
     const at = (time: string) => dayTotal(rules, MONDAY, morning, timeOnWorkday(MONDAY, time)!)
-    expect(at('13:00')).toMatchObject({ attended: 190, late: 20, away: 30, earlyLeave: 0 })
-    expect(at('16:00')).toMatchObject({ attended: 190, late: 20, away: 30, earlyLeave: 240 })
+    expect(at('13:00')).toMatchObject({ calculated: 190, late: 20, away: 30, earlyLeave: 0 })
+    expect(at('16:00')).toMatchObject({ calculated: 190, late: 20, away: 30, earlyLeave: 240 })
   })
 
   it('calculates each day by the rule of its date', () => {
     const calcRules = [{ ...DEFAULT, from: '2026-12-17' }]
     const days = dayTotals({ ...saved, calcRules }, '2026-12-14', '2026-12-17', now)
-    expect(days.map((d) => d.attended)).toEqual([540, 0, 0, 480])
+    expect(days.map((d) => d.calculated)).toEqual([540, 0, 0, 480])
   })
 })
 

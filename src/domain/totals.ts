@@ -1,4 +1,4 @@
-import { type CalcRule, ruleOn } from './calcRule'
+import { type Calculation, type CalcRule, ruleOn } from './calcRule'
 import { type ClockEntry, inOrder, toPairs } from './clock'
 import { plannedHoursOn, type WorkPlan } from './dayChange'
 import { type DayOff, otherHalf } from './dayOff'
@@ -15,16 +15,15 @@ export interface TotalsData extends WorkPlan {
 /** Amounts of time in minutes. */
 export interface Amounts {
   required: number
-  /** What counts towards the required time. */
+  /** All clocked time. */
   attended: number
-  /** Before the scheduled start and part of `attended`: IT without strict start time. */
-  extraCounted: number
-  // Other time that `attended` leaves out. It is only shown.
-  /** Before the scheduled start. */
+  /** The part of `attended` that counts towards the required time. */
+  calculated: number
+  /** Attended before the scheduled start. */
   extraBefore: number
-  /** After the scheduled end, in the default method; the IT method counts it. */
+  /** Attended after the scheduled end. */
   extraAfter: number
-  /** On a day without required hours, in the default method; the IT method counts it. */
+  /** Attended on a day without required hours. */
   extraDayOff: number
   // The rest splits what the default method deducts; the IT method leaves it at 0.
   late: number
@@ -38,6 +37,8 @@ export interface DayTotal extends Amounts {
   clocks: ClockEntry[]
   /** The days off that apply, a holiday before anything else. */
   daysOff: DayOff[]
+  /** The rule of this day. */
+  calculation: Calculation
   /**
    * "incomplete" has a clock without its match, so its amounts are all 0;
    * "missed" is a past working day without any clock.
@@ -53,7 +54,7 @@ export interface PeriodTotal extends Amounts {
 const NONE: Amounts = {
   required: 0,
   attended: 0,
-  extraCounted: 0,
+  calculated: 0,
   extraBefore: 0,
   extraAfter: 0,
   extraDayOff: 0,
@@ -95,13 +96,14 @@ function requiredHours(planned: DayHours | null, daysOff: DayOff[]): DayHours | 
 function amountsOf(
   spans: Span[],
   hours: DayHours | null,
-  { method, strictStart }: Omit<CalcRule, 'from'>,
+  { method, strictStart }: Calculation,
   day: DayKey,
   now?: number,
 ): Amounts {
-  const clocked = minutes(spans)
+  const attended = minutes(spans)
   if (!hours) {
-    return method === 'it' ? { ...NONE, attended: clocked } : { ...NONE, extraDayOff: clocked }
+    const calculated = method === 'it' ? attended : 0
+    return { ...NONE, attended, calculated, extraDayOff: attended }
   }
 
   const start = timeOnWorkday(day, hours.start)!
@@ -109,14 +111,12 @@ function amountsOf(
   const required = (end - start) / 60_000
   const inside = within(spans, start, end)
   const scheduled = minutes(inside)
-  const before = minutes(within(spans, -Infinity, start))
+  const extraBefore = minutes(within(spans, -Infinity, start))
+  const extraAfter = attended - extraBefore - scheduled
+  const amounts = { ...NONE, required, attended, extraBefore, extraAfter }
   if (method === 'it') {
-    return strictStart
-      ? { ...NONE, required, attended: clocked - before, extraBefore: before }
-      : { ...NONE, required, attended: clocked, extraCounted: before }
+    return { ...amounts, calculated: strictStart ? attended - extraBefore : attended }
   }
-  const after = clocked - before - scheduled
-  const amounts = { ...NONE, required, extraBefore: before, extraAfter: after }
   const first = inside[0]
   const last = inside.at(-1)
   if (!first || !last) return amounts
@@ -125,7 +125,7 @@ function amountsOf(
   const away = required - scheduled - late - earlyLeave
   // Before the end of the schedule, the rest of today may still be worked.
   const left = now !== undefined && now < end ? 0 : earlyLeave
-  return { ...amounts, attended: scheduled, late, earlyLeave: left, away }
+  return { ...amounts, calculated: scheduled, late, earlyLeave: left, away }
 }
 
 /**
@@ -140,7 +140,8 @@ export function dayTotal(
   now?: number,
 ): DayTotal {
   const daysOff = daysOffOn(data.daysOff, day)
-  const about = { day, clocks, daysOff }
+  const calculation = ruleOn(data.calcRules, day)
+  const about = { day, clocks, daysOff, calculation }
   if (clocks.length % 2 === 1 && now === undefined) {
     return { ...about, ...NONE, state: 'incomplete' }
   }
@@ -149,7 +150,7 @@ export function dayTotal(
     from: pair.in.at,
     to: pair.out?.at ?? Math.max(pair.in.at, now ?? 0),
   }))
-  const amounts = amountsOf(spans, hours, ruleOn(data.calcRules, day), day, now)
+  const amounts = amountsOf(spans, hours, calculation, day, now)
   const missed = now === undefined && clocks.length === 0 && amounts.required > 0
   return { ...about, ...amounts, state: missed ? 'missed' : 'counted' }
 }
